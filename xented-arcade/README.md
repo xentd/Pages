@@ -1,4 +1,4 @@
-# XENTED Arcade
+# XENTED Arcade (Demo)
 
 Premium dark red neon, provably fair mini-games. Static site: no backend, no build step.
 
