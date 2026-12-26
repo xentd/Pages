@@ -39,7 +39,8 @@ export default {
           me.end = Math.log(point) / SPEED; me.bust = true; me.bustAt = performance.now(); sfx('boom'); c.shake();
           if (!calm()) { s.draw(); const w = s.w, H = s.h, X = Math.max(7, me.end * 1.05), Y = Math.max(2, 1 + (point - 1) * 1.15), pr = Math.max(66, w * .13), x = 64 + me.end / X * (w - 64 - pr), y = H - 58 - (point - 1) / (Y - 1) * (H - 162); for (let i = 0; i < 90; i++) { const a = Math.random() * 6.28, v = 60 + Math.random() * 420; parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 60, gv: 260, r: 2 + Math.random() * 9, t: performance.now(), l: 700 + Math.random() * 900, a: .95, grow: -5, c: ['#fff', '#ffcf5a', '#ff7a2b', '#ff2b47', '#4a4a57'][Math.random() * 5 | 0] }); } }
         }
-        c.trail(times(point), got && 'w'); const out = c.finish(r, r.bet * got, got ? `Cashed out at ${times(got)}, crashed at ${times(point)}` : `Crashed at ${times(point)}`, { quiet: true, low: true, mute: !got }); setTimeout(() => { if (L === me) s.stop(); }, 1800); await c.sleep(c.auto ? 700 : 150); c.lock(false); c.main('Bet'); return out;
+        c.trail(times(point), got && 'w'); const out = c.finish(r, r.bet * got, got ? `Cashed out at ${times(got)}, crashed at ${times(point)}` : `Crashed at ${times(point)}`, { quiet: true, low: true, mute: !got }); setTimeout(() => { if (L === me) s.stop(); }, 1800); if (!got) c.main('Crashed', { disabled: true }); await c.sleepRaw(got ? 250 : 800); // a late cash-out tap must not start a new bet
+         c.lock(false); c.main('Bet'); return out;
       },
     };
   },
