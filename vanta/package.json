@@ -1,0 +1,6 @@
+{
+  "name": "vanta-casino",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node tests/odds.mjs", "tables": "node tests/make-tables.mjs" }
+}
