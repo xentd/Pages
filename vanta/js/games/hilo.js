@@ -6,9 +6,9 @@ export default {
   how: ['Guess whether the next card is higher or lower. Aces are low and kings are high.', 'A matching card wins for either side. On an ace or king, Same is its own bet.', 'Each right guess multiplies your payout. Cash out after any of them.'],
   replay: r => 'Cards: ' + Array.from({ length: 8 }, () => cardText(card(r))).join(' '),
   create(c) {
-    let R = null, cur = null, m = 1, n = 0, busy = false, face = null, past = []; const S = c.view({ shadow: 6 }), T = c.V.scenes.table(S, sfx, { felt: '#06707f', shoe: [3.4, .5, -.6] }), { models: M } = c.V, live = h('p.sr', { 'aria-live': 'polite' }), [trio, set] = figures('Payout now', 'Right so far', 'You would get'); c.scene.append(h('div.lay', S.el, trio, live)); S.frame([[-2.2, 0, -1.72], [2.2, 0, -1.72], [-2.2, 0, 2.22], [2.2, 0, 2.22]], [0, 1.9, 1]);
+    let R = null, cur = null, m = 1, n = 0, busy = false, face = null, past = []; const S = c.view({ shadow: 6 }), T = c.V.scenes.table(S, sfx, { felt: '#8a2a7a', shoe: [3.4, .5, -.6] }), { models: M } = c.V, live = h('p.sr', { 'aria-live': 'polite' }), [trio, set] = figures('Payout now', 'Right so far', 'You would get'); c.scene.append(h('div.lay', S.el, trio, live)); S.frame([[-2.2, 0, -1.72], [2.2, 0, -1.72], [-2.2, 0, 2.22], [2.2, 0, 2.22]], [0, 1.9, 1]);
     for (let i = 0; i < 9; i++) { const k = M.card(null); k.position.set(1.2 + i * .006, .015 + i * .028, -.36 - i * .004); k.rotation.set(0, .06, Math.PI); k.scale.setScalar(1.66); S.add(k); } T.shoe.set(1.2, .3, -.36);
-    T.print(2.0, 2.75, (g, w, h2) => { g.strokeStyle = '#ffffff50'; g.lineWidth = 12; g.setLineDash([40, 26]); g.beginPath(); g.roundRect(14, 14, w - 28, h2 - 28, 90); g.stroke(); }, -.98, -.36);
+    T.print(2.0, 2.75, (g, w, h2) => { g.strokeStyle = '#ffffff50'; g.lineWidth = 7; g.setLineDash([40, 26]); g.beginPath(); g.roundRect(14, 14, w - 28, h2 - 28, 90); g.stroke(); }, -.98, -.36);
     const spot = { x: -.98, y: .015, z: -.36, s: 1.82, r: 0 }, row = (i, k) => ({ x: (i - (k - 1) / 2) * .47, y: .015 + i * .004, z: 1.7, s: .56, r: 0 });
     const paint = () => {
       set(times(m), n, R ? amt(Math.floor(R.bet * m * 100) / 100) : '0'); if (!R) return c.main('Bet'); const o = H.options(cur.r);
