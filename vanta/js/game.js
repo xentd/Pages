@@ -1,5 +1,6 @@
 import { store, cents } from './store.js';
-import { $, h, fill, icon, money, times, val, coin, toast, seg, field, sfx, calm } from './ui.js';
+import { $, h, fill, icon, money, times, val, coin, toast, seg, field, calm } from './ui.js';
+import { sfx, stopLoops } from './sound.js';
 import { GAMES, tableById } from './games/index.js';
 import { chipFor } from './games/spots.js';
 import * as D from './dialogs.js';
@@ -7,10 +8,11 @@ import { shelf, tile, bets } from './lobby.js';
 import { challenges } from './vip.js';
 
 let last = 100;
-export function gamePage(g, tableId) {
+/** V is the 3D engine, loaded the first time a game is opened. */
+export function gamePage(g, tableId, V) {
   const room = tableById[tableId]?.game === g.id ? tableById[tableId] : null, min = room?.min ?? .01, max = room?.max ?? 1e6;
-  const scene = h('div.scene'), trail = h('div.trail', { 'aria-hidden': 'true' }), stage = h('section.stage' + (g.tall ? '.tall' : ''), { 'aria-label': `${g.name} table` }, h('div.bgi', { style: `background-image:url(img/${room && g.id === 'blackjack' ? 't-' + room.id : 'bg-' + g.id}.webp)${room && g.id === 'blackjack' ? ';filter:blur(14px) brightness(.55);transform:scale(1.1)' : ''}` }), trail, scene);
-  const waits = new Set(); let game, pop, popT, pending = 0, tab = 'manual';
+  const scene = h('div.scene'), trail = h('div.trail', { 'aria-hidden': 'true' }), result = h('div.res', { role: 'status' }), stage = h('section.stage' + (g.size ? '.is-' + g.size : ''), { 'aria-label': `${g.name} table`, style: `--glow:${g.glow}` }, h('div.bgi' + (g.felt ? '.none' : ''), g.felt ? {} : { style: `background-image:url(img/room-${g.id}.webp)` }), h('div.hud', result, trail), scene), stages = [];
+  const waits = new Set(); let game, resT, pending = 0, tab = 'manual';
 
   // ---- bet controls ----
   const input = h('input.in', { type: 'number', inputmode: 'decimal', min, step: 'any', 'aria-label': 'Bet amount' }), balance = h('b');
@@ -20,22 +22,27 @@ export function gamePage(g, tableId) {
   const main = h('button.go', { type: 'button', onclick: () => press() }), acts = h('div.f.acts', main), showBal = () => { balance.textContent = money(store.state.balance); }; showBal();
 
   const c = {
-    scene, dead: false, auto: false, max, say: toast, get fast() { return store.state.set.fast; }, bet: () => g.chips ? chip : cents(+input.value),
+    scene, room, V, dead: false, auto: false, max, say: toast,
+    /** Opens a 3D stage. Put its .el where the picture should go. */
+    view(o = {}) { const el = h('div.view'), S = new V.Stage(stage, el, { tint: g.glow, ...o }); S.el = el; S.speed = () => c.fast ? .42 : 1; stages.push(S); return S; }, get fast() { return store.state.set.fast; }, bet: () => g.chips ? chip : cents(+input.value),
     broke() { toast('Not enough credits for that bet'); if (store.state.balance < min) D.wallet(); return null; },
-    open(v = c.bet()) { if (!(v >= min)) { toast(min < 1 ? 'Enter a bet above 0' : `The smallest bet at this table is ${money(min)}`); return null; } if (v > max) { toast(`The biggest bet here is ${money(max)}`); return null; } const r = store.start(g.id, v); if (!r) return c.broke(); pop?.remove(); return r; },
+    open(v = c.bet()) { if (!(v >= min)) { toast(min < 1 ? 'Enter a bet above 0' : `The smallest bet at this table is ${money(min)}`); return null; } if (v > max) { toast(`The biggest bet here is ${money(max)}`); return null; } const r = store.start(g.id, v); if (!r) return c.broke(); show(); return r; },
     sleepRaw: ms => new Promise(f => { if (c.dead) return f(); const done = () => { clearTimeout(t); waits.delete(done); f(); }, t = setTimeout(done, ms); waits.add(done); }), sleep: ms => c.sleepRaw(c.fast ? ms * .35 : ms),
     main(text, o = {}) { if (main.parentNode !== acts) acts.replaceChildren(main); if (main.textContent !== text) main.textContent = text; main.disabled = !!o.disabled; main.classList.toggle('cash', !!o.cash); },
     moves(list) { const had = acts.contains(document.activeElement) ? document.activeElement.textContent : null; acts.replaceChildren(h('div.moves', list)); if (had) (list.find(b => b.textContent === had && !b.disabled) || list.find(b => !b.disabled))?.focus({ preventScroll: true }); },
     lock(on) { if (!on && c.auto) return game.lock?.(true); [input, half, dub, ...chips.children, ...tabs.children].forEach(x => { x.disabled = on; }); game.lock?.(on); if (g.auto && g.id !== 'crash' && !c.auto) main.disabled = on; },
-    trail(t, cls) { trail.append(h('span' + (cls ? '.' + cls : ''), t)); while (trail.children.length > (innerWidth < 641 ? 4 : 8)) trail.firstChild.remove(); },
-    shake() { if (calm()) return; stage.classList.remove('shake'); void stage.offsetWidth; stage.classList.add('shake'); },
+    trail(t, cls) { trail.append(h('span' + (cls ? '.' + cls : ''), t)); while (trail.children.length > 12) trail.firstChild.remove(); },
     finish(r, pay, note, o = {}) {
-      const rec = r.settle(pay, note), net = cents(rec.p - rec.b), m = rec.p / rec.b; if (c.dead) return rec; clearTimeout(popT); pop?.remove();
-      if (net > 0 && !o.quiet) pop = h('div.pop' + (o.top ? '.top' : ''), { role: 'status' }, h('b', times(m)), h('div.val', o.top ? 'Won' : null, coin(), money(o.top ? net : rec.p))); else pop = h('div.pop.top' + (net > 0 ? '' : '.l') + (o.low ? '.low' : ''), { role: 'status' }, h('div.val', net > 0 ? 'Won' : net === 0 ? 'Bet returned' : 'Lost', coin(), money(Math.abs(net) || rec.p)));
-      stage.append(pop); const mine = pop; popT = setTimeout(() => mine.remove(), 2400); if (!o.mute) sfx(net > 0 ? (m >= 10 ? 'big' : 'win') : 'lose'); if (net > 0 && m >= 10) rain(); return rec;
+      const rec = r.settle(pay, note), net = cents(rec.p - rec.b), m = rec.p / rec.b; if (c.dead) return rec;
+      show(net > 0 ? 'w' : net === 0 ? 'e' : 'l', net > 0 ? 'Won' : net === 0 ? 'Bet back' : 'Lost', Math.abs(net) || rec.p); if (net > 0 && m >= 10 && !c.auto) party(m, rec.p); if (!o.mute) sfx(net > 0 ? (m >= 10 ? 'big' : 'win') : net === 0 ? 'push' : 'lose', m); return rec;
     },
   };
-  function rain() { if (calm()) return; for (let i = 0; i < 26; i++) { const e = h('img.fly', { src: 'img/coin.webp', alt: '' }), a = Math.random() * 6.28, d = 130 + Math.random() * 330; stage.append(e); e.animate([{ transform: 'translate(0,0) scale(.2) rotate(0)', opacity: 1 }, { transform: `translate(${Math.cos(a) * d * .7}px,${Math.sin(a) * d * .6 - 130}px) scale(1.1) rotate(${Math.random() * 400}deg)`, opacity: 1, offset: .45 }, { transform: `translate(${Math.cos(a) * d}px,${Math.sin(a) * d * .6 + 330}px) scale(.8) rotate(${Math.random() * 900}deg)`, opacity: 0 }], { duration: 1300 + Math.random() * 700, easing: 'cubic-bezier(.2,.7,.5,1)' }).onfinish = () => e.remove(); } }
+  /** The result has its own place above the game, so it never covers anything. */
+  function show(kind, word, amount) { clearTimeout(resT); result.className = 'res' + (kind ? ' ' + kind : ''); kind ? fill(result, word, coin(), h('b', money(amount))) : result.replaceChildren(); if (kind) resT = setTimeout(() => result.classList.add('fade'), 4200); }
+  /** Wins of 10x and over get a moment to themselves. Tap to skip it. */
+  function party(m, amount) {
+    const name = m >= 100 ? 'Colossal win' : m >= 40 ? 'Huge win' : 'Big win', num = h('b', '0'), box = h('div.party', { onclick: () => box.remove() }, h('span', name), h('strong', times(m)), h('div.val', coin(), num)); stage.append(box); stages.at(-1)?.coins(46); if (m >= 40) setTimeout(() => c.dead || stages.at(-1)?.coins(46), 700); const t0 = performance.now(), f = () => { const t = calm() ? 1 : Math.min(1, (performance.now() - t0) / 1100); num.textContent = money(t < 1 ? Math.round(amount * (1 - (1 - t) ** 3)) : amount); if (t < 1 && box.isConnected) requestAnimationFrame(f); }; f(); setTimeout(() => box.classList.add('out'), 2600); setTimeout(() => box.remove(), 3000);
+  }
 
   // ---- autobet ----
   const tabs = seg([['manual', 'Manual'], ['auto', 'Auto']], tab, v => { tab = v; auto.hidden = v !== 'auto'; label(); }, '.big.tabs'), num = (v, p) => h('input.in', { type: 'number', inputmode: 'decimal', min: 0, value: v, placeholder: p }), count = num(10), loss = num('', '0%'), up = num('', 'Off'), down = num('', 'Off'), auto = h('div.panel', { hidden: true, style: 'padding:0;border:0' }, h('div.two', field('Number of bets', count), field('Raise after a loss', loss)), h('div.two', field('Stop on profit', up), field('Stop on loss', down)));
@@ -64,5 +71,5 @@ export function gamePage(g, tableId) {
 
   const off2 = store.on(k => { showBal(); showGoal(); if (k === 'set') { fill(snd, icon(store.state.set.sound ? 'sound' : 'mute')); } });
   const key = e => { if (e.ctrlKey || e.metaKey || e.altKey || $('dialog[open]')) return; const el = e.target, typing = /INPUT|SELECT/.test(el.tagName) && el.type !== 'range'; if (e.code === 'Space' && !typing && !/^(BUTTON|A)$/.test(el.tagName)) { e.preventDefault(); if (!e.repeat && main.isConnected && !main.hidden) press(); return; } if (typing || e.repeat) return; const k = e.key.toLowerCase(); if (k === 'q' && !half.disabled) half.click(); else if (k === 'w' && !dub.disabled) dub.click(); else game.keys?.[k]?.[1](); }; addEventListener('keydown', key);
-  return () => { c.dead = true; c.auto = false; removeEventListener('keydown', key); document.documentElement.classList.remove('theatre'); [...waits].forEach(f => f()); game.destroy?.(); off1(); off2(); $('.float')?.shut(); };
+  return () => { c.dead = true; c.auto = false; removeEventListener('keydown', key); document.documentElement.classList.remove('theatre'); [...waits].forEach(f => f()); game.destroy?.(); stages.forEach(S => S.kill()); stopLoops(); off1(); off2(); $('.float')?.shut(); };
 }

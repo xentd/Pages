@@ -1,6 +1,7 @@
 import { store, session, cents } from './store.js';
 import * as E from './engine.js';
-import { $, h, fill, icon, money, times, val, dialog, field, seg, toggle, toast, chart, sfx } from './ui.js';
+import { $, h, fill, icon, money, times, val, dialog, field, seg, toggle, toast, chart } from './ui.js';
+import { sfx } from './sound.js';
 import { GAMES, TABLES, byId } from './games/index.js';
 import { rank } from './vip.js';
 import { span } from './rewards.js';

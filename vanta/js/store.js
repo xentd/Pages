@@ -28,7 +28,7 @@ export const store = {
       nonce, bet, rnd: stream(server, client, nonce), done: false,
       raise(extra) { extra = cents(extra); if (extra > s.balance) return false; s.balance = cents(s.balance - extra); s.open = cents(s.open + extra); round.bet = cents(round.bet + extra); changed('balance'); return true; },
       settle(pay, note) {
-        if (round.done) return null; round.done = true; pay = cents(pay);
+        if (round.done) return null; round.done = true; pay = Number.isFinite(pay) && pay >= 0 ? cents(pay) : round.bet; // a broken result hands the stake back
         s.balance = cents(s.balance + pay); s.wagered = cents(s.wagered + round.bet); s.open = Math.max(0, cents(s.open - round.bet));
         const rec = { id: `${sha256hex(server).slice(0, 6)}-${nonce}`, g: game, b: round.bet, p: pay, t: Date.now(), n: nonce, h: sha256hex(server), c: client, note };
         s.rounds.unshift(rec); s.rounds.length = Math.min(s.rounds.length, 300);
