@@ -1,6 +1,6 @@
 import { icon } from './icons.js';
 import { store } from './store.js';
-import { inCoin } from './coins.js';
+import { inCoin } from './core/coins.js';
 export { icon };
 export const $ = (q, r = document) => r.querySelector(q);
 
@@ -151,14 +151,20 @@ export function range(min, max, value, oninput) {
     oninput(+i.value);
   });
   at();
+  i.set = v => {
+    i.value = v;
+    out.textContent = v;
+    at();
+  };
   return [i, out];
 }
-export const toggle = (text, on, onchange) => {
+export const toggle = (text, on, onchange, name) => {
   const b = h(
     'button.sw',
     {
       type: 'button',
       role: 'switch',
+      'aria-label': name,
       'aria-checked': String(on),
       onclick: () => {
         on = !on;

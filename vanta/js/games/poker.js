@@ -1,4 +1,4 @@
-import { POKER, pokerHand, deckCard, sample } from '../engine.js';
+import { POKER, pokerHand, deckCard, sample } from '../core/engine.js';
 import { h, cardText, cardName } from '../ui.js';
 import { sfx } from '../sound.js';
 const SHORT = {
@@ -26,23 +26,22 @@ export default {
     return `Dealt ${d.slice(0, 5).join(' ')}, then ${d.slice(5).join(' ')}`;
   },
   create(c) {
-    let R = null,
-      deck = [],
-      hand = [],
-      held = new Set(),
-      busy = false;
-    const S = c.view({ shadow: 6 }),
-      { scenes, V3 } = c.V,
-      T = scenes.table(S, sfx, { felt: '#38299a', shoe: [4.2, 0.5, -2] }),
-      rows = Object.fromEntries(
-        Object.entries(POKER).map(([k, v]) => [
-          k,
-          h('div', h('span.long', k), h('span.short', SHORT[k] || k), h('b', v + '×')),
-        ]),
-      ),
-      tip = h('p.tip', { 'aria-live': 'polite' }),
-      X = i => (i - 2) * 1.09,
-      cards = [];
+    let R = null;
+    let hand = [];
+    let held = new Set();
+    let busy = false;
+    const S = c.view({ shadow: 6 });
+    const { scenes, V3 } = c.V;
+    const T = scenes.table(S, sfx, { felt: '#38299a', shoe: [4.2, 0.5, -2] });
+    const rows = Object.fromEntries(
+      Object.entries(POKER).map(([k, v]) => [
+        k,
+        h('div', h('span.long', k), h('span.short', SHORT[k] || k), h('b', v + '×')),
+      ]),
+    );
+    const tip = h('p.tip', { 'aria-live': 'polite' }, 'Jacks or better pays from a pair of jacks');
+    const X = i => (i - 2) * 1.09;
+    const cards = [];
     c.scene.append(h('div.lay', h('div.ptable', Object.values(rows)), S.el, tip));
     S.frame(
       [
@@ -57,43 +56,42 @@ export default {
       T.print(
         1.0,
         1.42,
-        (g, w, h2) => {
+        (g, w, tall) => {
           g.strokeStyle = '#ffffff80';
           g.lineWidth = 14;
           g.setLineDash([50, 34]);
           g.beginPath();
-          g.roundRect(20, 20, w - 40, h2 - 40, 120);
+          g.roundRect(20, 20, w - 40, tall - 40, 120);
           g.stroke();
         },
         X(i),
         0,
       );
     const pads = Array.from({ length: 5 }, (_, i) => {
-        const b = h('button', {
-          type: 'button',
-          disabled: true,
-          'aria-pressed': 'false',
-          'aria-label': `Card ${i + 1}`,
-          onclick: () => toggle(i),
-        });
-        S.cover(b, V3(X(i) - 0.5, 0, -0.71), V3(X(i) + 0.5, 0, 0.71));
-        return b;
-      }),
-      badge = Array.from({ length: 5 }, (_, i) => {
-        const e = h('span.holdtag', { hidden: true }, 'Hold');
-        S.label(e, V3(X(i), 0, 0.96));
-        return e;
+      const b = h('button', {
+        type: 'button',
+        disabled: true,
+        'aria-pressed': 'false',
+        'aria-label': `Card ${i + 1}`,
+        onclick: () => toggle(i),
       });
-    const light = k => Object.entries(rows).forEach(([n, e]) => e.classList.toggle('on', n === k)),
-      at = (i, up) => ({ x: X(i), y: up ? 0.22 : 0.015, z: up ? -0.07 : 0, s: 1, r: 0 }),
-      label = () =>
-        c.main(held.size === 5 ? 'Keep all five' : `Draw ${5 - held.size} card${held.size === 4 ? '' : 's'}`),
-      marks = on =>
-        badge.forEach((e, i) => {
-          e.hidden = !on;
-          e.classList.toggle('on', held.has(i));
-        });
-    tip.textContent = 'Jacks or better pays from a pair of jacks';
+      S.cover(b, V3(X(i) - 0.5, 0, -0.71), V3(X(i) + 0.5, 0, 0.71));
+      return b;
+    });
+    const badge = Array.from({ length: 5 }, (_, i) => {
+      const e = h('span.holdtag', { hidden: true }, 'Hold');
+      S.label(e, V3(X(i), 0, 0.96));
+      return e;
+    });
+    const light = k => Object.entries(rows).forEach(([n, e]) => e.classList.toggle('on', n === k));
+    const at = (i, up) => ({ x: X(i), y: up ? 0.22 : 0.015, z: up ? -0.07 : 0, s: 1, r: 0 });
+    const label = () =>
+      c.main(held.size === 5 ? 'Keep all five' : `Draw ${5 - held.size} card${held.size === 4 ? '' : 's'}`);
+    const marks = on =>
+      badge.forEach((e, i) => {
+        e.hidden = !on;
+        e.classList.toggle('on', held.has(i));
+      });
     function toggle(i) {
       if (!R || busy) return;
       held.has(i) ? held.delete(i) : held.add(i);
@@ -104,97 +102,84 @@ export default {
       label();
     }
     async function draw() {
+      const r = R;
       busy = true;
       c.main('Drawing', { disabled: true });
-      pads.forEach(b => {
-        b.disabled = true;
-      });
+      if (!(await c.act(r, { a: 'draw', hold: [...held].sort() }))) {
+        busy = false;
+        return label();
+      }
+      pads.forEach(b => (b.disabled = true));
       marks(false);
-      let k = 5;
-      const go = [];
-      for (let i = 0; i < 5; i++)
-        if (!held.has(i)) {
-          hand[i] = deck[k++];
-          const old = cards[i];
-          T.live.delete(old);
-          sfx('sweep');
-          S.tween(200, t => {
-            old.position.z = -t * 5;
-          }).then(() => S.scene.remove(old));
-          go.push(
-            T.deal(hand[i], at(i)).then(q => {
-              cards[i] = q;
-            }),
-          );
-          await c.sleep(150);
-        } else T.move(cards[i], at(i), 160);
-      await Promise.all(go);
-      const r = R,
-        best = pokerHand(hand),
-        v = POKER[best] || 0;
+      const dealt = [];
+      for (let i = 0; i < 5; i++) {
+        if (held.has(i)) {
+          T.move(cards[i], at(i), 160);
+          continue;
+        }
+        hand[i] = r.view.hand2[i];
+        const old = cards[i];
+        T.live.delete(old);
+        sfx('sweep');
+        S.tween(200, t => (old.position.z = -t * 5)).then(() => S.scene.remove(old));
+        dealt.push(T.deal(hand[i], at(i)).then(q => (cards[i] = q)));
+        await c.sleep(150);
+      }
+      await Promise.all(dealt);
+      if (c.dead) return;
+      const { best } = r.view;
+      const v = POKER[best] || 0;
       R = null;
       busy = false;
       light(best);
       tip.textContent = best || 'No pair of jacks or better';
       if (v > 1) T.spark(0, 0, v >= 9);
       c.trail(best ? v + '×' : 'Loss', v > 1 && 'w');
-      c.finish(r, r.bet * v, `${best || 'No win'}: ${hand.map(cardText).join(' ')}`);
+      c.finish(r);
       c.lock(false);
       c.main('Bet');
+    }
+    async function start(r) {
+      R = r;
+      busy = true;
+      c.main('Dealing', { disabled: true });
+      light();
+      held = new Set();
+      tip.textContent = 'Dealing';
+      hand = [...r.view.hand];
+      await T.sweep(200);
+      const dealt = [];
+      for (let i = 0; i < 5; i++) {
+        dealt.push(T.deal(hand[i], at(i)).then(q => (cards[i] = q)));
+        pads[i].setAttribute('aria-pressed', 'false');
+        pads[i].setAttribute('aria-label', cardName(hand[i]));
+        await c.sleep(120);
+      }
+      await Promise.all(dealt);
+      busy = false;
+      if (c.dead) return;
+      const now = pokerHand(hand);
+      light(now);
+      tip.textContent = now ? `You have ${now.toLowerCase()}. Tap cards to hold` : 'Tap the cards you want to hold';
+      pads.forEach(b => (b.disabled = false));
+      marks(true);
+      label();
     }
     c.main('Bet');
     return {
       opts: [],
       lock() {},
       keys: Object.fromEntries([1, 2, 3, 4, 5].map(i => [i, [`Hold card ${i}`, () => toggle(i - 1)]])),
-      destroy: () => {
-        if (R && !busy) {
-          held = new Set([0, 1, 2, 3, 4]);
-          draw();
-        }
-      },
+      resume: start,
       async primary() {
         if (R) {
           if (!busy) await draw();
           return null;
         }
-        const r = c.open();
+        const r = await c.open({});
         if (!r) return null;
-        R = r;
-        busy = true;
         c.lock(true);
-        c.main('Dealing', { disabled: true });
-        light();
-        held = new Set();
-        tip.textContent = 'Dealing';
-        deck = sample(r.rnd, 52, 10).map(deckCard);
-        hand = deck.slice(0, 5);
-        await T.sweep(200);
-        const go = [];
-        for (let i = 0; i < 5; i++) {
-          go.push(
-            T.deal(hand[i], at(i)).then(q => {
-              cards[i] = q;
-            }),
-          );
-          pads[i].setAttribute('aria-pressed', 'false');
-          pads[i].setAttribute('aria-label', cardName(hand[i]));
-          await c.sleep(120);
-        }
-        await Promise.all(go);
-        busy = false;
-        const now = pokerHand(hand);
-        light(now);
-        tip.textContent = now ? `You have ${now.toLowerCase()}. Tap cards to hold` : 'Tap the cards you want to hold';
-        pads.forEach(b => {
-          b.disabled = false;
-        });
-        marks(true);
-        label();
-        if (c.dead) {
-          held = new Set([0, 1, 2, 3, 4]);
-          await draw();
-        }
+        await start(r);
         return null;
       },
     };

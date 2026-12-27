@@ -1,4 +1,4 @@
-import { curvePoint } from '../engine.js';
+import { curvePoint } from '../core/engine.js';
 import { h, field, times, calm, figures } from '../ui.js';
 import { sfx } from '../sound.js';
 export default {
@@ -62,13 +62,12 @@ export default {
         });
       },
       async primary() {
-        const r = await c.open(undefined, { t });
+        const r = await c.open({ t });
         if (!r) return null;
         c.lock(true);
         sfx('bet');
         sfx('rise');
-        const p = curvePoint(r.rnd),
-          win = p >= t;
+        const { point: p, won: win } = r.view;
         V.go();
         let q = 0;
         await S.tween(
@@ -87,7 +86,7 @@ export default {
         put(null, null, times(p));
         V.stop(win);
         c.trail(times(p), win && 'w');
-        const out = c.finish(r, win ? r.bet * t : 0, `Reached ${times(p)}, target ${times(t)}`);
+        const out = c.finish(r);
         c.lock(false);
         return out;
       },

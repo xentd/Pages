@@ -1,8 +1,9 @@
 import { store, cents } from './store.js';
 import { $, h, fill, icon, money, amt, usd, times, coin, toast, seg, toggle, field, calm } from './ui.js';
-import { inCoin, coinById } from './coins.js';
-import { social } from './social.js';
-import { RACE } from './rounds.js';
+import { inCoin, coinById } from './core/coins.js';
+import { payout } from './core/games.js';
+import { account, social } from './social.js';
+import { reminder } from './safer.js';
 import { sfx, stopLoops } from './sound.js';
 import { GAMES, tableById } from './games/index.js';
 import { chipFor } from './games/spots.js';
@@ -27,8 +28,10 @@ export function gamePage(g, tableId, V) {
       scene,
     ),
     stages = [];
-  const waits = new Set();
+  const waits = new Set(),
+    rounds = new Set();
   let game,
+    placed = 0,
     resT,
     opening = false,
     race = false,
@@ -51,12 +54,12 @@ export function gamePage(g, tableId, V) {
   input.addEventListener('input', () => paintBet());
   input.addEventListener('change', () => setBet(+input.value));
   setBet(last);
-  const half = h('button', { type: 'button', 'aria-label': 'Halve bet', onclick: () => setBet(last / 2) }, '½'),
+  const half = h('button', { type: 'button', 'aria-label': '½, halve the bet', onclick: () => setBet(last / 2) }, '½'),
     dub = h(
       'button',
       {
         type: 'button',
-        'aria-label': 'Double bet',
+        'aria-label': '2×, double the bet',
         onclick: () => setBet(Math.min(last * 2, Math.max(min, c.funds()))),
       },
       '2×',
@@ -70,7 +73,7 @@ export function gamePage(g, tableId, V) {
           'button' + (v === chip ? '.on' : ''),
           {
             type: 'button',
-            'aria-label': `${money(v)} chip`,
+            'aria-label': `${v >= 1000 ? v / 1000 + 'K' : v} chip`,
             onclick: e => {
               chip = v;
               [...chips.children].forEach(b => b.classList.toggle('on', b === e.currentTarget));
@@ -109,53 +112,60 @@ export function gamePage(g, tableId, V) {
       return S;
     },
     get fast() {
-      return store.state.set.fast;
+      return store.state.set.fast && store.policy.fast;
     },
     bet: () => (g.chips ? chip : cents(+input.value)),
-    funds: () => (race ? (social.me?.race.balance ?? 0) : store.state.balance),
+    funds: () => (race ? (store.race() ?? 10000) : store.state.balance),
     broke() {
-      if (race) {
-        toast('Not enough race credits for that bet');
-        return null;
-      }
-      toast('Not enough balance for that bet');
-      if (store.state.balance < min) D.wallet();
+      toast(race ? 'Not enough race credits for that bet' : 'Not enough balance for that bet');
+      if (!race && store.state.balance < min) D.wallet(store.online ? 'deposit' : 'coins');
       return null;
     },
-    /** Takes the stake. In a race the server deals the round, so this returns a promise and params must hold the player's choices. */
-    open(v = c.bet(), params) {
-      if (opening) return null;
-      if (!(v >= min)) {
-        toast(min < 1 ? 'Enter a bet above 0' : `The smallest bet at this table is ${usd(min)}`);
-        return null;
-      }
-      if (v > max) {
-        toast(`The biggest bet here is ${usd(max)}`);
-        return null;
-      }
-      if (race) {
-        if (v < 1) {
-          toast('Race bets start at 1 credit');
-          return null;
-        }
-        if (v > c.funds()) return c.broke();
-        opening = true;
-        show();
-        return social
-          .play(g.id, params, v)
-          .catch(e => {
-            toast(e.message);
-            return null;
-          })
-          .finally(() => {
-            opening = false;
-          });
-      }
-      const r = store.start(g.id, v);
-      if (!r) return c.broke();
-      show();
-      return r;
+    /** Shows the player why something was refused, and opens whatever would sort it out. */
+    refused(e) {
+      if (e.status === 401) account();
+      else if (e.funds) c.broke();
+      else if (e.remind) reminder(e.remind);
+      else toast(e.message);
+      return null;
     },
+    /** Places the bet. The result comes back already decided, or the round is ready for its first move. */
+    async open(params, stake = c.bet()) {
+      if (opening && !g.multi) return null;
+      const no = text => (toast(text), null);
+      if (!store.ready) return (account(), null);
+      if (!(stake >= min)) return no(min < 1 ? 'Enter a bet above 0' : `The smallest bet at this table is ${usd(min)}`);
+      if (stake > max) return no(`The biggest bet here is ${usd(max)}`);
+      if (stake > c.funds()) return c.broke();
+      opening = true;
+      try {
+        const early = placed + store.policy.cycle - Date.now();
+        if (early > 0) await c.sleepRaw(early);
+        placed = Date.now();
+        const r = await store.play(g.id, params, stake, { race, table: room?.id });
+        rounds.add(r);
+        show();
+        return r;
+      } catch (e) {
+        return c.refused(e);
+      } finally {
+        opening = false;
+      }
+    },
+    /** Plays a move. Returns false if it was refused, and the round stays as it was. */
+    async act(r, move) {
+      try {
+        await r.move(move);
+        return true;
+      } catch (e) {
+        c.refused(e);
+        return false;
+      }
+    },
+    /** An amount in whatever is being played: the wallet's coin, or race credits. */
+    money: x => (race ? money : amt)(x),
+    /** What a round is worth at a multiplier, exactly as it would be paid. */
+    worth: (r, mult) => payout(Math.round(r.first * 100), mult) / 100,
     sleepRaw: ms =>
       new Promise(f => {
         if (c.dead) return f();
@@ -194,9 +204,12 @@ export function gamePage(g, tableId, V) {
       trail.append(h('span' + (cls ? '.' + cls : ''), t));
       while (trail.children.length > 12) trail.firstChild.remove();
     },
-    finish(r, pay, note, o = {}) {
-      const rec = r.settle(pay, note),
-        net = cents(rec.p - rec.b),
+    /** Shows the result of a round that has ended. */
+    finish(r, o = {}) {
+      rounds.delete(r);
+      const rec = r.reveal();
+      if (!rec) return null; // the page has moved on, and the result was added then
+      const net = cents(rec.p - rec.b),
         m = rec.p / rec.b;
       if (c.dead) return rec;
       show(
@@ -348,40 +361,40 @@ export function gamePage(g, tableId, V) {
 
   game = g.create(c);
   showBal();
-  /** Race mode: the same game on the server's credits. Only for games that finish in one go. */
-  const racer = RACE[g.id] && !room && social.on && h('div.racer'),
+  /** Race mode: the same game, played with the week's race credits. */
+  const racer = store.online && !room && h('div.racer'),
+    setRace = on => {
+      race = on;
+      social.racing = on;
+      paintRace();
+      showBal();
+      show();
+    },
     paintRace = () => {
       if (!racer) return;
-      racer.hidden = !social.me;
-      if (!social.me) {
-        race = false;
-        return;
-      }
       fill(
         racer,
         icon('trophy'),
         h(
           'span',
           h('b', 'Race mode'),
-          h('small', race ? `You’re ${social.place()} this week` : 'Play for the weekly leaderboard'),
+          h('small', race ? 'Playing with race credits' : 'Play for the weekly leaderboard'),
         ),
-        toggle('', race, v => {
-          if (opening || c.auto || input.disabled) {
-            toast('Finish this bet first');
-            paintRace();
-            return;
-          }
-          race = v;
-          social.racing = v;
-          paintRace();
-          showBal();
-          show();
-        }),
+        toggle(
+          '',
+          race,
+          v => {
+            if (opening || c.auto || input.disabled) {
+              toast('Finish this bet first');
+              return paintRace();
+            }
+            setRace(v);
+          },
+          'Race mode',
+        ),
       );
-      showBal();
     };
   paintRace();
-  const offRace = social.listen(() => paintRace());
   if (g.auto) {
     const m = c.main;
     c.main = (t, o) => {
@@ -400,7 +413,7 @@ export function gamePage(g, tableId, V) {
         h('div.bet', h('div', betIcon, input), half, dub),
         h('span.have', 'Balance ', balance),
       );
-  const panel = h('div.panel', g.auto && tabs, amount, racer, game.opts, auto, acts);
+  const panel = h('div.panel', g.auto && store.policy.autobet && tabs, amount, racer, game.opts, auto, acts);
 
   // ---- toolbar ----
   const tool = (i, label, fn, on) =>
@@ -520,6 +533,18 @@ export function gamePage(g, tableId, V) {
     else game.keys?.[k]?.[1]();
   };
   addEventListener('keydown', key);
+  /** Picks up a round that was left open, on this device or another one. */
+  const left = game.resume && store.waiting(g.id);
+  if (left) {
+    if (left.race) setRace(true);
+    last = left.first;
+    input.value = last;
+    paintBet();
+    rounds.add(left);
+    c.lock(true);
+    toast('Picking up where you left off');
+    game.resume(left);
+  }
   return () => {
     c.dead = true;
     c.auto = false;
@@ -527,11 +552,11 @@ export function gamePage(g, tableId, V) {
     document.documentElement.classList.remove('theatre');
     [...waits].forEach(f => f());
     game.destroy?.();
+    rounds.forEach(r => r.reveal()); // a result still playing out is added to the balance straight away
     stages.forEach(S => S.kill());
     stopLoops();
     off1();
     off2();
-    offRace();
     social.racing = false;
     $('.float')?.shut();
   };

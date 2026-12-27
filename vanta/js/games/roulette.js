@@ -1,4 +1,4 @@
-import { WHEEL, REDS, roulettePays } from '../engine.js';
+import { WHEEL, REDS, roulettePays } from '../core/engine.js';
 import { h, calm } from '../ui.js';
 import { sfx, loop } from '../sound.js';
 import { spots } from './spots.js';
@@ -38,7 +38,7 @@ export default {
     cell('0', '0', '1 / 4', '1', '.z');
     for (let n = 1; n <= 36; n++) cell(String(n), String(n), 3 - ((n - 1) % 3), Math.ceil(n / 3) + 1, '.' + hue(n));
     for (let i = 1; i <= 3; i++) {
-      cell('c' + i, '2:1', 4 - i, 14, '.col2', `Column ${i}, pays 2 to 1`);
+      cell('c' + i, '2:1', 4 - i, 14, '.col2', `2:1 on column ${i}`);
       cell('d' + i, `${i * 12 - 11} to ${i * 12}`, 4, `${i * 4 - 2} / span 4`);
     }
     [
@@ -63,7 +63,7 @@ export default {
       lock: s.lock,
       async primary() {
         if (!s.total()) return null;
-        const r = await c.open(s.total(), { bets: Object.fromEntries(s.bets) });
+        const r = await c.open(s.params(), s.total());
         if (!r) return null;
         c.lock(true);
         c.main('Spinning', { disabled: true });
@@ -72,7 +72,7 @@ export default {
         V.win(false);
         sfx('bet');
         S.busy = true;
-        const n = Math.floor(r.rnd() * 37),
+        const { n } = r.view,
           r0 = rot % TAU,
           r1 = r0 + 6.6,
           b0 = ang % TAU;
@@ -104,13 +104,9 @@ export default {
         badge.textContent = n;
         badge.className = 'landed ' + hue(n);
         badge.hidden = false;
-        let pay = 0;
-        s.bets.forEach((v, k) => {
-          pay += v * roulettePays(k, n);
-        });
-        V.win(pay > r.bet, '#ffe0a0');
+        V.win(r.pay > r.bet, '#ffe0a0');
         c.trail(String(n), hue(n));
-        c.finish(r, pay, `Landed on ${n} ${{ g: 'green', r: 'red', k: 'black' }[hue(n)]}`);
+        c.finish(r);
         c.lock(false);
         s.mark(k => roulettePays(k, n) > 0);
         return null;

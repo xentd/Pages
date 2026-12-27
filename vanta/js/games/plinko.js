@@ -1,4 +1,4 @@
-import { PLINKO } from '../engine.js';
+import { PLINKO } from '../core/engine.js';
 import { h, field, seg, range, calm, short } from '../ui.js';
 import { sfx } from '../sound.js';
 const RAMP = ['#8f3a9e', '#b8379a', '#e23a86', '#ff5a6a', '#ff8f3d', '#ffc42e'];
@@ -72,19 +72,19 @@ export default {
       opts: [h('div.f', h('span', 'Risk'), rs), field('Rows', rng, out)],
       lock: hold,
       async primary() {
-        const r = await c.open(undefined, { risk, rows });
+        const r = await c.open({ risk, rows });
         if (!r) return null;
         sfx('bet');
         hold(true);
         live++;
         const sum = [0];
-        for (let i = 0; i < rows; i++) sum.push(sum[i] + (r.rnd() < 0.5 ? 0 : 1));
-        const v = PLINKO[risk][rows][sum[rows]];
+        for (let i = 0; i < rows; i++) sum.push(sum[i] + r.view.path[i]);
+        const { v } = r.view;
         await V.drop(sum, calm() ? 1 : c.fast ? 80 : 165);
         live--;
         sfx('land', v);
         c.trail(v + '×', v > 1 && 'w');
-        const fin = c.finish(r, r.bet * v, `Landed on ${v}× (${risk} risk, ${rows} rows)`, { mute: v < 2 });
+        const fin = c.finish(r, { mute: v < 2 });
         if (!live && !c.auto) hold(false);
         return fin;
       },

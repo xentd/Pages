@@ -1,4 +1,4 @@
-import { KENO, sample } from '../engine.js';
+import { KENO, sample } from '../core/engine.js';
 import { h, seg, fill, short } from '../ui.js';
 import { sfx } from '../sound.js';
 import { board } from './board.js';
@@ -130,7 +130,7 @@ export default {
           c.say('Pick at least one number first');
           return null;
         }
-        const r = await c.open(undefined, { mode, picks: [...picks] });
+        const r = await c.open({ mode, picks: [...picks] });
         if (!r) return null;
         busy = true;
         reset();
@@ -138,7 +138,7 @@ export default {
         c.lock(true);
         sfx('bet');
         let hits = 0;
-        for (const n of sample(r.rnd, 40, 10)) {
+        for (const n of r.view.drawn) {
           await c.sleep(150);
           if (picks.has(n)) {
             hits++;
@@ -152,11 +152,11 @@ export default {
             pads[n].classList.add('miss');
           }
         }
-        const v = KENO[mode][picks.size][hits];
+        const { v } = r.view;
         paint(hits);
         T.edge(v > 1 ? '#1fc98b' : '#ff9a8c');
         c.trail(`${hits}/${picks.size}`, v > 1 && 'w');
-        const out = c.finish(r, r.bet * v, `${hits} of ${picks.size} hit (${mode})`);
+        const out = c.finish(r);
         busy = false;
         c.lock(false);
         return out;

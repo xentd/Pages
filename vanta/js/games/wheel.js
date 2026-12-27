@@ -1,4 +1,4 @@
-import { wheelSlots } from '../engine.js';
+import { wheelSlots } from '../core/engine.js';
 import { h, fill, seg, calm } from '../ui.js';
 import { sfx } from '../sound.js';
 const COL = Object.fromEntries(
@@ -97,7 +97,7 @@ export default {
         ns.lock(on);
       },
       async primary() {
-        const r = await c.open(undefined, { risk, n });
+        const r = await c.open({ risk, n });
         if (!r) return null;
         c.lock(true);
         sfx('bet');
@@ -105,13 +105,12 @@ export default {
         V.paint(slots, hue);
         V.done(false);
         [...legend.children].forEach(d => d.classList.remove('on'));
-        const k = Math.floor(r.rnd() * n),
+        const { slot: k, v } = r.view,
           A = (Math.PI * 2) / n;
         let to = -k * A + (Math.random() - 0.5) * A * 0.7;
         while (to < rot + Math.PI * 2 * (c.fast || c.auto ? 2 : 4)) to += Math.PI * 2;
         await V.spin(rot, to, calm() ? 1 : c.auto ? 1900 : 3600);
         rot = to % (Math.PI * 2);
-        const v = slots[k];
         if (!c.dead) {
           V.paint(slots, hue, k);
           say(v);
@@ -119,7 +118,7 @@ export default {
           legend.querySelector(`[data-v="${v}"]`)?.classList.add('on');
         }
         c.trail(v + '×', v > 1 && 'w');
-        const out = c.finish(r, r.bet * v, `Landed on ${v}× (${risk} risk, ${n} slots)`);
+        const out = c.finish(r);
         c.lock(false);
         return out;
       },

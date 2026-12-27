@@ -1,152 +1,98 @@
-/* Accounts, chat and the weekly race. Everything here talks to Vanta's server and shows only what real people did. */
-import { SERVER } from './config.js';
-import { stream } from './engine.js';
-import { RACE } from './rounds.js';
+/* Signing in, chat and the weekly race. These need a Vanta server, and only ever show what real people did. */
+import { api } from './api.js';
+import { store } from './store.js';
+import { live } from './live.js';
 import { h, $, fill, icon, money, times, toast, dialog, field, seg } from './ui.js';
+import { RULES } from './core/games.js';
 import { byId } from './games/index.js';
 import { span } from './rewards.js';
-const KEY = 'vanta-token',
-  ears = new Set(),
-  tell = () => ears.forEach(f => f()),
-  keepToken = t => {
-    token = t;
-    try {
-      t ? localStorage.setItem(KEY, t) : localStorage.removeItem(KEY);
-    } catch {
-      /* private mode: signed in until the page closes */
-    }
-  };
-let token = null;
-try {
-  token = localStorage.getItem(KEY);
-} catch {
-  /* private mode */
-}
-async function api(path, body) {
-  let r;
-  try {
-    r = await fetch(SERVER + '/api/' + path, {
-      method: body ? 'POST' : 'GET',
-      headers: {
-        ...(body && { 'content-type': 'application/json' }),
-        ...(token && { authorization: 'Bearer ' + token }),
-      },
-      body: body && JSON.stringify(body),
-      signal: AbortSignal.timeout(12000),
-    });
-  } catch {
-    throw new Error('Can’t reach the server. Check your connection');
-  }
-  const o = await r.json().catch(() => ({}));
-  if (r.status === 401 && token && path !== 'login' && path !== 'delete') {
-    keepToken(null);
-    social.me = null;
-    tell();
-  }
-  if (!r.ok) throw new Error(o.error || 'Something went wrong');
-  return o;
-}
-const NTH = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
-export const social = {
-  on: !!SERVER,
-  me: null,
-  racing: false,
-  listen: f => {
-    ears.add(f);
-    return () => ears.delete(f);
-  },
-  place: () => NTH(social.me?.race.place || 1),
-  /** A race round. The bet is locked in on the server first, then its seed comes back so the round can be shown and checked. */
-  async play(game, params, bet) {
-    const s = await api('play', { game, params, bet, client: 'vanta' }),
-      hash = social.me.race.next;
-    social.me.race.balance = Math.round((social.me.race.balance - s.bet) * 100) / 100;
-    tell();
-    return {
-      bet: s.bet,
-      nonce: s.nonce,
-      hash,
-      rnd: stream(s.seed, s.client, s.nonce),
-      raise: () => false,
-      settle(pay, note) {
-        if (social.me) social.me.race = s.race;
-        tell();
-        return { b: s.bet, p: s.pay, note, race: true };
-      },
-    };
-  },
-};
-if (social.on && token)
-  api('me')
-    .then(m => {
-      social.me = m;
-      tell();
-    })
-    .catch(() => {});
 
-export function account() {
-  if (social.me) {
-    const m = social.me,
-      d = dialog(m.name, 'user', [
-        h(
-          'div.stats',
-          h('div', h('small', 'Race credits'), h('b', money(m.race.balance))),
-          h('div', h('small', 'Place'), h('b', social.place())),
-          h('div', h('small', 'Best win'), h('b', times(m.race.best))),
-        ),
-        h('a.btn', { href: '#/race', onclick: () => d.close() }, icon('trophy'), 'Weekly race'),
-        h(
-          'button.btn',
-          {
-            type: 'button',
-            onclick: async () => {
-              await api('logout', {}).catch(() => {});
-              keepToken(null);
-              social.me = null;
-              tell();
-              d.close();
-              toast('Signed out');
-            },
-          },
-          'Sign out',
-        ),
-        h(
-          'button.link',
-          {
-            type: 'button',
-            onclick: () => {
-              d.close();
-              remove();
-            },
-          },
-          'Delete my account',
-        ),
-      ]);
-    return;
-  }
-  let mode = 'signup';
-  const name = h('input.in', { autocomplete: 'username', maxlength: 16, autocapitalize: 'off', spellcheck: 'false' }),
-    pass = h('input.in', { type: 'password', maxlength: 128 }),
-    adult = h('input', { type: 'checkbox' }),
-    over = h('label.tick', adult, h('span', 'I’m 18 or over')),
-    err = h('p.err', { role: 'alert' }),
-    go = h('button.btn.red.tall', { type: 'submit' }),
-    hint = h(
-      'p.mute',
-      'Use a password you don’t use anywhere else. There’s no email on the account, so a lost password can’t be reset.',
-    );
+const nth = n => n + (n % 100 > 10 && n % 100 < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+/** `racing` is on while the game on screen is being played with race credits. */
+export const social = { on: store.online, racing: false };
+export async function signedIn(me) {
+  await store.load(me);
+  live.start();
+  dispatchEvent(new Event('vanta:me'));
+}
+export async function signOut() {
+  await api.post('logout').catch(() => {});
+  await signedIn(null);
+  location.hash = '#/';
+  toast('Signed out');
+}
+
+/** Sign in, or open an account. Once signed in, the same button goes to the dashboard. */
+export function account(start) {
+  if (store.ready) return (location.hash = '#/account');
+  const { signup, setup } = store.info;
+  let mode = start || (setup ? 'signup' : 'login');
+  let two = false;
+  const name = h('input.in', {
+    autocomplete: 'username',
+    maxlength: 16,
+    autocapitalize: 'off',
+    spellcheck: 'false',
+    required: true,
+  });
+  const pass = h('input.in', { type: 'password', maxlength: 128, required: true });
+  const code = h('input.in', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 12 });
+  const invite = h('input.in', {
+    autocomplete: 'off',
+    autocapitalize: 'characters',
+    spellcheck: 'false',
+    maxlength: 40,
+  });
+  const adult = h('input', { type: 'checkbox' });
+  const over = h('label.tick', adult, h('span', 'I’m 18 or over'));
+  const err = h('p.err', { role: 'alert' });
+  const go = h('button.btn.red.tall', { type: 'submit' });
+  const hint = h('p.mute');
+  const codeRow = field('Two-step code, or a recovery code', code);
+  const inviteRow = field(setup ? 'Owner code, printed when the server started' : 'Invite code', invite);
   const paint = () => {
-    go.textContent = mode === 'signup' ? 'Create account' : 'Sign in';
-    over.hidden = hint.hidden = mode !== 'signup';
-    pass.autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+    const join = mode === 'signup';
+    go.textContent = join ? 'Create account' : 'Sign in';
+    over.hidden = !join;
+    codeRow.hidden = !two || join;
+    inviteRow.hidden = !join || (signup === 'open' && !setup);
+    hint.textContent = join
+      ? 'Use at least 10 characters, and a password you don’t use anywhere else. There’s no email on the account, so a lost password can’t be reset.'
+      : '';
+    pass.autocomplete = join ? 'new-password' : 'current-password';
     err.textContent = '';
   };
   paint();
-  const d = dialog('Join Vanta', 'user', [
+  const submit = async e => {
+    e.preventDefault();
+    go.disabled = true;
+    err.textContent = '';
+    try {
+      const r = await api.post(mode, {
+        name: name.value.trim(),
+        pass: pass.value,
+        adult: adult.checked,
+        invite: invite.value.trim(),
+        code: code.value.trim() || undefined,
+      });
+      await signedIn(r.me);
+      d.close();
+      toast(`Welcome${mode === 'login' ? ' back' : ''}, ${r.me.name}`);
+    } catch (x) {
+      if (x.two && !two) {
+        two = true;
+        paint();
+        code.focus();
+      }
+      err.textContent = x.message;
+    }
+    go.disabled = false;
+  };
+  const d = dialog(mode === 'signup' ? 'Join Vanta' : 'Welcome to Vanta', 'user', [
     seg(
       [
-        ['signup', 'New account'],
         ['login', 'Sign in'],
+        ['signup', 'New account'],
       ],
       mode,
       v => {
@@ -156,171 +102,101 @@ export function account() {
     ),
     h(
       'form.form',
-      {
-        onsubmit: async e => {
-          e.preventDefault();
-          go.disabled = true;
-          err.textContent = '';
-          try {
-            const r = await api(mode, { name: name.value.trim(), pass: pass.value, adult: adult.checked });
-            keepToken(r.token);
-            social.me = r.me;
-            tell();
-            d.close();
-            toast(`Welcome${mode === 'login' ? ' back' : ''}, ${r.me.name}`);
-          } catch (x) {
-            err.textContent = x.message;
-          }
-          go.disabled = false;
-        },
-      },
+      { onsubmit: submit },
       field('Name', name),
       field('Password', pass),
+      codeRow,
+      inviteRow,
       over,
       err,
       go,
       hint,
     ),
   ]);
-}
-function remove() {
-  const pass = h('input.in', { type: 'password', autocomplete: 'current-password' }),
-    err = h('p.err', { role: 'alert' }),
-    d = dialog(
-      'Delete account',
-      'user',
-      h(
-        'form.form',
-        {
-          onsubmit: async e => {
-            e.preventDefault();
-            try {
-              await api('delete', { pass: pass.value });
-              keepToken(null);
-              social.me = null;
-              tell();
-              d.close();
-              toast('Your account and messages are gone');
-            } catch (x) {
-              err.textContent = x.message;
-            }
-          },
-        },
-        h('p', 'This removes your account, chat messages and race scores for good.'),
-        field('Your password', pass),
-        err,
-        h('button.btn.red.tall', { type: 'submit' }, 'Delete everything'),
-      ),
-    );
+  name.focus();
 }
 
 // ---- chat ----
 let panel = null;
 export function chat() {
   if (panel) return panel.shut();
-  let after = 0,
-    timer = 0,
-    open = true;
-  const list = h('div.msgs', { role: 'log', 'aria-live': 'polite' }),
-    count = h('small'),
-    box = h('input.in', { maxlength: 200, placeholder: 'Say something', 'aria-label': 'Message' }),
-    foot = h('div.say'),
-    seen = new Map();
+  const list = h('div.msgs', { role: 'log', 'aria-live': 'polite' });
+  const count = h('small');
+  const box = h('input.in', { maxlength: 200, placeholder: 'Say something', 'aria-label': 'Message' });
+  const foot = h('div.say');
+  const seen = new Map();
+  const staff = () => ['moderator', 'admin', 'owner'].includes(store.me?.role);
+  const flag = m => async e => {
+    const b = e.currentTarget;
+    try {
+      await (staff() ? api.post('moderate', { id: m.id, mute: 24 }) : api.post('report', { id: m.id }));
+      b.disabled = true;
+      toast(staff() ? `Message hidden and ${m.name} muted for a day` : 'Thanks, reported');
+    } catch (x) {
+      toast(x.message);
+    }
+  };
   const add = m => {
     if (seen.has(m.id)) return;
-    const hue = [...m.name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 360,
-      el = h(
-        'div.msg',
-        h('i', { style: `--h:${hue}`, 'aria-hidden': 'true' }, m.name[0].toUpperCase()),
+    list.querySelector('.quiet')?.remove();
+    const low = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+    const hue = [...m.name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 360;
+    const el = h(
+      'div.msg',
+      h('i', { style: `--h:${hue}`, 'aria-hidden': 'true' }, m.name[0].toUpperCase()),
+      h(
+        'div',
         h(
-          'div',
-          h(
-            'b' + (m.admin ? '.mod' : ''),
-            m.name,
-            m.admin && h('em', 'Mod'),
-            h('time', new Date(m.t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })),
-          ),
-          h('p', m.text),
+          'b' + (m.staff ? '.mod' : ''),
+          m.name,
+          m.staff && h('em', 'Staff'),
+          h('time', new Date(m.t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })),
         ),
-        social.me &&
-          social.me.name !== m.name &&
-          h(
-            'button.ib',
-            {
-              type: 'button',
-              'aria-label': `Report ${m.name}’s message`,
-              onclick: async e => {
-                const b = e.currentTarget;
-                try {
-                  social.me.admin ? await api('moderate', { id: m.id, mute: 24 }) : await api('report', { id: m.id });
-                  b.disabled = true;
-                  toast(social.me.admin ? `Message hidden and ${m.name} muted for a day` : 'Thanks, reported');
-                } catch (x) {
-                  toast(x.message);
-                }
-              },
-            },
-            icon('flag'),
-          ),
-      );
+        h('p', m.text),
+      ),
+      store.me &&
+        store.me.name !== m.name &&
+        h('button.ib', { type: 'button', 'aria-label': `Report ${m.name}’s message`, onclick: flag(m) }, icon('flag')),
+    );
     seen.set(m.id, el);
     list.append(el);
-    while (seen.size > 120) {
+    if (seen.size > 120) {
       const k = seen.keys().next().value;
       seen.get(k).remove();
       seen.delete(k);
     }
+    if (low) list.scrollTop = 1e9;
   };
-  const pull = async () => {
-    clearTimeout(timer);
-    if (!open) return;
+  const say = async e => {
+    e.preventDefault();
+    const text = box.value;
+    if (!text.trim()) return;
+    box.value = '';
     try {
-      const r = await api('chat?after=' + after),
-        low = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
-      r.list.forEach(add);
-      after = Math.max(after, ...r.list.map(m => m.id), 0);
-      r.gone.forEach(id => {
-        seen.get(id)?.remove();
-        seen.delete(id);
-      });
-      count.textContent = `${r.online} online`;
-      if (low) list.scrollTop = 1e9;
-      if (!seen.size) fill(list, h('p.quiet', 'Nobody has said anything yet. Go first.'));
-      else list.querySelector('.quiet')?.remove();
-    } catch {
-      count.textContent = 'Offline';
+      await api.post('chat', { text });
+      list.scrollTop = 1e9;
+    } catch (x) {
+      box.value = text;
+      toast(x.message);
     }
-    timer = setTimeout(pull, document.hidden ? 30000 : 4000);
   };
   const paint = () =>
     fill(
       foot,
-      social.me
-        ? h(
-            'form',
-            {
-              onsubmit: async e => {
-                e.preventDefault();
-                const t = box.value;
-                if (!t.trim()) return;
-                box.value = '';
-                try {
-                  await api('chat', { text: t });
-                  list.scrollTop = 1e9;
-                  pull();
-                } catch (x) {
-                  box.value = t;
-                  toast(x.message);
-                }
-              },
-            },
-            box,
-            h('button.btn.red', { type: 'submit', 'aria-label': 'Send' }, icon('send')),
-          )
-        : h('button.btn.red.tall', { type: 'button', onclick: account }, 'Join to chat'),
+      store.ready
+        ? h('form', { onsubmit: say }, box, h('button.btn.red', { type: 'submit', 'aria-label': 'Send' }, icon('send')))
+        : h('button.btn.red.tall', { type: 'button', onclick: () => account() }, 'Sign in to chat'),
     );
   paint();
-  const off = social.listen(paint);
+  const offs = [
+    live.on('chat', add),
+    live.on('unsay', ({ id }) => {
+      seen.get(id)?.remove();
+      seen.delete(id);
+    }),
+    live.on('online', n => (count.textContent = `${n} online`)),
+    store.on(w => w === 'load' && paint()),
+  ];
   panel = h(
     'section.chat',
     { 'aria-label': 'Chat' },
@@ -335,52 +211,67 @@ export function chat() {
     foot,
   );
   panel.shut = () => {
-    open = false;
-    clearTimeout(timer);
-    off();
+    offs.forEach(f => f());
     panel.remove();
     panel = null;
     document.documentElement.classList.remove('chatting');
   };
   document.body.append(panel);
   document.documentElement.classList.add('chatting');
-  pull();
+  api.get('chat').then(
+    x => {
+      count.textContent = `${x.online} online`;
+      x.list.forEach(add);
+      if (!seen.size) fill(list, h('p.quiet', 'Nobody has said anything yet. Go first.'));
+      list.scrollTop = 1e9;
+    },
+    x => fill(list, h('p.quiet', x.message)),
+  );
 }
 
 // ---- race page ----
 export function racePage() {
   const box = h('div.page');
   $('#main').append(box);
-  let alive = true,
-    timer = 0;
+  let alive = true;
+  let timer = 0;
   const row = (r, i) =>
     h(
-      'li' + (social.me?.name === r.name ? '.me2' : '') + (i < 3 ? '.p' + (i + 1) : ''),
+      'li' + (store.me?.name === r.name ? '.me2' : '') + (i < 3 ? '.p' + (i + 1) : ''),
       h('i', String(i + 1)),
       h('b', r.name),
       h('span', `${money(r.rounds)} bets`),
       h('span', r.best ? times(r.best) + ' best' : ''),
-      h('strong', money(r.balance)),
+      h('strong', money(r.balance / 100)),
     );
+  const restart = async () => {
+    try {
+      store.wallet((await api.post('race/restart')).wallet);
+      pull();
+    } catch (x) {
+      toast(x.message);
+    }
+  };
   const paint = b => {
     const m = b.me;
+    const stat = (k, v) => h('div', h('small', k), h('b', v));
     fill(
       box,
       h(
         'section.banner.race',
-        { style: '--c:#a35f0c' },
+        { style: '--c:#8a4f08' },
         h(
           'div',
           h('h1', 'Weekly race'),
           h(
             'p',
-            `Everyone starts on 10,000 race credits. The biggest balance when the clock runs out wins the week. It’s for bragging rights, and there are no prizes.`,
+            'Everyone starts on 10,000 race credits. The biggest balance when the clock runs out wins the week. It’s for bragging rights, and there are no prizes.',
           ),
           h(
             'div.row',
-            social.me
+            store.ready
               ? h('a.btn.white', { href: '#/dice' }, 'Play a race game')
-              : h('button.btn.white', { type: 'button', onclick: account }, 'Join the race'),
+              : h('button.btn.white', { type: 'button', onclick: () => account() }, 'Join the race'),
             h('span.tag', icon('clock'), 'Ends in ' + span(b.ends - Date.now())),
           ),
         ),
@@ -389,28 +280,12 @@ export function racePage() {
       m &&
         h(
           'div.stats.big',
-          h('div', h('small', 'Your place'), h('b', m.rounds ? NTH(m.place) : 'Not placed')),
-          h('div', h('small', 'Race credits'), h('b', money(m.balance))),
-          h('div', h('small', 'Best win'), h('b', times(m.best))),
-          h('div', h('small', 'Bets'), h('b', money(m.rounds))),
+          stat('Your place', m.place ? nth(m.place) : 'Not placed'),
+          stat('Race credits', money(m.balance / 100)),
+          stat('Best win', times(m.best)),
+          stat('Bets', money(m.rounds)),
         ),
-      m?.restart &&
-        h(
-          'button.btn.red',
-          {
-            type: 'button',
-            onclick: async () => {
-              try {
-                social.me.race = (await api('restart', {})).race;
-                tell();
-                pull();
-              } catch (x) {
-                toast(x.message);
-              }
-            },
-          },
-          'Restart with 2,500 race credits',
-        ),
+      m?.restart && h('button.btn.red', { type: 'button', onclick: restart }, 'Restart with 2,500 race credits'),
       h(
         'section.shelf',
         h(
@@ -425,10 +300,10 @@ export function racePage() {
       h(
         'section.shelf',
         h('div.shelf-h', h('h2', 'Race games')),
-        h('p.sub', 'Turn on Race mode in any of these. The server deals every race round, so scores can’t be faked.'),
+        h('p.sub', 'Turn on Race mode in any game. Every round is dealt by the server, so scores can’t be faked.'),
         h(
           'div.chipset',
-          Object.keys(RACE).map(k => h('a.btn', { href: '#/' + k }, icon(k), byId[k].name)),
+          Object.keys(RULES).map(k => h('a.btn', { href: '#/' + k }, icon(k), byId[k].name)),
         ),
       ),
       b.last.length > 0 &&
@@ -438,7 +313,7 @@ export function racePage() {
           h(
             'ol.lead',
             b.last.map((r, i) =>
-              h('li.p' + (i + 1), h('i', String(i + 1)), h('b', r.name), h('strong', money(r.balance))),
+              h('li.p' + (i + 1), h('i', String(i + 1)), h('b', r.name), h('strong', money(r.balance / 100))),
             ),
           ),
         ),
@@ -447,9 +322,8 @@ export function racePage() {
   const pull = async () => {
     clearTimeout(timer);
     try {
-      const b = await api('board');
+      const b = await api.get('race');
       if (!alive) return;
-      if (b.me && social.me) social.me.race = b.me;
       paint(b);
     } catch (e) {
       if (alive && !box.children.length)
@@ -466,13 +340,8 @@ export function racePage() {
     if (alive) timer = setTimeout(pull, 20000);
   };
   pull();
-  const off = social.listen(() => {
-    clearTimeout(timer);
-    timer = setTimeout(pull, 50);
-  });
   return () => {
     alive = false;
     clearTimeout(timer);
-    off();
   };
 }

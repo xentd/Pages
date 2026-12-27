@@ -1,5 +1,5 @@
-import { climb, FLIPS } from '../engine.js';
-import { h, times, amt, figures } from '../ui.js';
+import { climb, FLIPS } from '../core/engine.js';
+import { h, times, figures } from '../ui.js';
 import { sfx } from '../sound.js';
 const SIDE = { heads: 'Vanta', tails: 'Crown' },
   toss = r => (r() < 0.5 ? 'heads' : 'tails'),
@@ -19,19 +19,19 @@ export default {
   ],
   replay: r => 'Flips: ' + Array.from({ length: 10 }, () => SIDE[toss(r)]).join(', '),
   create(c) {
-    let R = null,
-      n = 0,
-      busy = false;
-    const S = c.view({ shadow: 4 }),
-      V = c.V.scenes.coinflip(S, sfx),
-      dots = h('div.flips'),
-      [trio, set] = figures('Payout now', 'Next flip pays', 'Right in a row');
+    let R = null;
+    let n = 0;
+    let busy = false;
+    const S = c.view({ shadow: 4 });
+    const V = c.V.scenes.coinflip(S, sfx);
+    const dots = h('div.flips');
+    const [trio, set] = figures('Payout now', 'Next flip pays', 'Right in a row');
     c.scene.append(h('div.lay', S.el, dots, trio));
-    const info = () => set(times(climb(0.5, n)), times(climb(0.5, Math.min(FLIPS, n + 1))), n),
-      mark = s => {
-        dots.append(pic(s));
-        while (dots.children.length > 10) dots.firstChild.remove();
-      };
+    const info = () => set(times(climb(0.5, n)), times(climb(0.5, Math.min(FLIPS, n + 1))), n);
+    const mark = s => {
+      dots.append(pic(s));
+      while (dots.children.length > 10) dots.firstChild.remove();
+    };
     const call = s => h('button.btn.side', { type: 'button', disabled: busy, onclick: () => flip(s) }, pic(s), SIDE[s]);
     const buttons = () => {
       if (!R) return c.main('Bet');
@@ -41,46 +41,60 @@ export default {
         h(
           'button.btn.cash.full',
           { type: 'button', disabled: busy || !n, onclick: () => cash() },
-          n ? 'Cash out ' + amt(Math.round(R.bet * climb(0.5, n) * 100) / 100) : 'Call a side to flip',
+          n ? 'Cash out ' + c.money(c.worth(R, climb(0.5, n))) : 'Call a side to flip',
         ),
       ]);
     };
-    function end(pay) {
+    function end() {
       const r = R;
       R = null;
       busy = false;
-      c.trail(pay ? times(pay / r.bet) : 'Miss', pay && 'w');
-      c.finish(
-        r,
-        pay,
-        pay ? (n ? `${n} right in a row` : 'Left before flipping, bet returned') : `Wrong on flip ${n + 1}`,
-      );
+      c.trail(r.pay ? times(r.pay / r.bet) : 'Miss', r.pay && 'w');
+      c.finish(r);
       c.lock(false);
       buttons();
     }
-    const cash = () => {
-      if (R && !busy && n) {
-        sfx('cash');
-        end(R.bet * climb(0.5, n));
-      }
-    };
-    async function flip(s) {
-      if (!R || busy) return;
+    async function cash() {
+      const r = R;
+      if (!r || busy || !n) return;
       busy = true;
       buttons();
-      const got = toss(R.rnd);
+      const ok = await c.act(r, { a: 'cash' });
+      busy = false;
+      if (!ok) return buttons();
+      sfx('cash');
+      end();
+    }
+    async function flip(side) {
+      const r = R;
+      if (!r || busy) return;
+      busy = true;
+      buttons();
+      if (!(await c.act(r, { a: side }))) {
+        busy = false;
+        return buttons();
+      }
+      const got = r.view.flips.at(-1);
       await V.flip(got, 1250);
-      if (!R) return;
+      if (R !== r || c.dead) return;
       mark(got);
-      V.done(got === s);
-      if (got === s) {
+      V.done(got === side);
+      busy = false;
+      if (got === side) {
         n++;
         sfx('gem', n * 2);
-        busy = false;
         info();
-        if (n === FLIPS || c.dead) return end(R.bet * climb(0.5, n));
-        buttons();
-      } else end(0);
+      }
+      if (r.over) return end();
+      buttons();
+    }
+    function start(r) {
+      R = r;
+      n = r.view.right;
+      dots.replaceChildren();
+      r.view.flips.forEach(mark);
+      info();
+      buttons();
     }
     info();
     buttons();
@@ -88,20 +102,14 @@ export default {
       opts: [],
       lock() {},
       keys: { v: ['Call Vanta', () => flip('heads')], c: ['Call Crown', () => flip('tails')], x: ['Cash out', cash] },
-      destroy: () => {
-        if (R && !busy) end(n ? R.bet * climb(0.5, n) : R.bet);
-      },
+      resume: start,
       async primary() {
         if (R) return null;
-        const r = c.open();
+        const r = await c.open({});
         if (!r) return null;
-        R = r;
-        n = 0;
-        dots.replaceChildren();
         c.lock(true);
         sfx('bet');
-        info();
-        buttons();
+        start(r);
         return null;
       },
     };

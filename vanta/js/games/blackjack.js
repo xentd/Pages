@@ -1,7 +1,6 @@
-import { bjValue } from '../engine.js';
-import { Round, advise } from '../blackjack.js';
-import { store } from '../store.js';
-import { h, amt, cardText, cardName, toggle } from '../ui.js';
+import { bjValue } from '../core/engine.js';
+import { Round, advise } from '../core/blackjack.js';
+import { h, cardText, cardName, toggle } from '../ui.js';
 import { sfx } from '../sound.js';
 const FELT = { noir: '#2a2e39', emerald: '#0f7a4a', ruby: '#a81f3a', sapphire: '#1f46c2' },
   WORD = { blackjack: 'Blackjack', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' };
@@ -22,56 +21,49 @@ export default {
     'The 0.4% edge assumes textbook play. Turn on Show best move to learn it.',
   ],
   replay: r => {
-    const g = new Round(r, 1);
+    const g = new Round(r, 100);
     return `You: ${g.hands[0].cards.map(cardText).join(' ')}. Dealer: ${cardText(g.dealer[0])}, then ${cardText(g.dealer[1])} face down`;
   },
   create(c) {
     const S = c.view({ shadow: 7 }),
       { scenes, V3 } = c.V,
-      T = scenes.table(S, sfx, { felt: FELT[c.room?.id] || '#0f7347', shoe: [3.7, 0.5, -2.7] }),
+      T = scenes.table(S, sfx, {
+        felt: FELT[c.room?.id] || '#0f7347',
+        shoe: [3.5, 0.5, -2.2],
+        trim: '#e9ecf3',
+        rail: { cz: -5.6, r: 8.75, text: 5.56 },
+      }),
       dTag = h('span.tag2', 'Dealer'),
       say = h('p.sr', { 'aria-live': 'polite' }),
       PZ = 1.42,
       DZ = -1.66;
-    let R = null,
-      g = null,
+    let R = null, // the round
+      g = null, // the table as the player may see it, with the rules to ask it questions
       busy = false,
       dealt = [],
       seats = [],
       hint = false,
       shown = [],
       hole = false;
+    const look = r => Object.assign(Object.create(Round.prototype), r.view);
     c.scene.append(h('div.lay', S.el, say));
     S.frame(
       [
-        [-2.35, 0, -2.4],
-        [2.35, 0, -2.4],
-        [-2.35, 0, 2.98],
-        [2.35, 0, 2.98],
+        [-2.35, 0, -3.0],
+        [2.35, 0, -3.0],
+        [-2.35, 0, 3.42],
+        [2.35, 0, 3.42],
       ],
       [0, 1.9, 1],
     );
     S.label(dTag, V3(0, 0, -0.66));
-    T.print(
-      4.5,
-      0.62,
-      (q, w, H) => {
-        q.fillStyle = '#ffe0a0';
-        q.textAlign = 'center';
-        q.textBaseline = 'middle';
-        q.font = `780 ${H * 0.56}px Archivo`;
-        q.letterSpacing = '5px';
-        q.fillText('Blackjack pays 3 to 2', w / 2, H * 0.47, w * 0.98);
-      },
-      0,
-      0.02,
-    );
+    T.arc('BLACKJACK PAYS 3 TO 2', 5.56, 0.36);
     const ring = T.print(
       0.98,
       0.98,
       (q, w) => {
-        q.strokeStyle = '#ffe0a0';
-        q.lineWidth = 14;
+        q.strokeStyle = '#ffffff';
+        q.lineWidth = 12;
         q.beginPath();
         q.arc(w / 2, w / 2, w * 0.46, 0, 7);
         q.stroke();
@@ -196,73 +188,104 @@ export default {
         }
       }
     }
-    async function settle() {
-      const r = R,
-        note = `${g.hands.map((q, i) => (g.natural(q) ? 'Blackjack' : bjValue(q.cards).total)).join(' and ')} against ${g.dealerNatural ? 'blackjack' : bjValue(g.dealer).total}${g.insured ? ', insured' : ''}`,
-        pay = g.back;
+    /** Pays the winners and clears the losers off the felt. */
+    function settle() {
+      const r = R;
       R = null;
       busy = false;
-      c.trail(pay > r.bet ? 'Win' : pay === r.bet ? 'Push' : 'Loss', pay > r.bet && 'w');
-      c.finish(r, pay, note);
+      if (c.dead) return;
+      c.trail(r.pay > r.bet ? 'Win' : r.pay === r.bet ? 'Push' : 'Loss', r.pay > r.bet && 'w');
+      c.finish(r);
       c.lock(false);
       c.main('Bet');
-      if (c.dead) return;
       tags(true);
-      say.textContent = `Dealer ${g.dealer.map(cardName).join(', ')}. ${note}.`;
+      say.textContent = `Dealer ${g.dealer.map(cardName).join(', ')}. ${r.note}.`;
       seats.forEach((s, i) => {
-        const res = g.hands[i].res,
-          all = [s.chips, s.more].filter(Boolean);
+        const { res, doubled } = g.hands[i];
         if (res === 'win' || res === 'blackjack') {
-          const w = T.chips(s.bet * (g.hands[i].doubled ? 2 : 1) * (res === 'blackjack' ? 1.5 : 1), 0, DZ);
+          const w = T.chips(s.bet * (doubled ? 2 : 1) * (res === 'blackjack' ? 1.5 : 1), 0, DZ);
           T.slide(w, s.x - 0.74 * size(seats.length), 2.48, 520);
           s.won = w;
           w.scale.setScalar(seats.length > 2 ? 0.8 : 1);
           T.spark(s.x, s.z, res === 'blackjack');
         } else if (res !== 'push') {
-          s.chips = null;
-          all.forEach(x => T.slide(x, 0, -5, 460, true));
-          s.more = null;
+          [s.chips, s.more].filter(Boolean).forEach(x => T.slide(x, 0, -5, 460, true));
+          s.chips = s.more = null;
         }
       });
     }
     async function act(what) {
-      if (!R || busy || !g.can(what)) return;
-      const cost = g.cost(what);
-      if (cost && !R.raise(cost)) return c.broke();
+      const r = R;
+      if (!r || busy || !g.can(what)) return;
+      const cost = g.cost(what) / 100;
+      if (cost > c.funds()) return c.broke();
       busy = true;
-      if (cost) sfx('chip');
       buttons();
-      await play(g.move(what));
-      if (!R) return;
-      busy = false;
-      if (c.dead) {
-        g.finish();
-        return settle();
+      const ok = await c.act(r, { a: what });
+      if (!ok) {
+        busy = false;
+        return buttons();
       }
-      if (g.phase === 'over') return settle();
+      if (cost) sfx('chip');
+      g = look(r);
+      await play(r.view.events);
+      if (R !== r || c.dead) return;
+      if (r.over) return settle();
+      busy = false;
       tags();
       buttons();
     }
+    const NAME = { hit: 'Hit', stand: 'Stand', double: 'Double', split: 'Split' };
     function buttons() {
-      const off = busy,
-        best = hint && !busy && g ? advise(g) : null,
-        b = (what, text) =>
-          h(
-            'button.btn' + (best === what ? '.best' : ''),
-            {
-              type: 'button',
-              disabled: off || !g.can(what) || g.cost(what) > store.state.balance,
-              onclick: () => act(what),
-            },
-            text,
-          );
-      if (!busy && g.phase === 'insure')
-        return c.moves([b('insure', `Insure for ${amt(g.cost('insure'))}`), b('decline', 'No insurance')]);
-      if (g.phase === 'over')
-        return c.moves(
-          ['Hit', 'Stand', 'Double', 'Split'].map(t => h('button.btn', { type: 'button', disabled: true }, t)),
+      const best = hint && !busy && g ? advise(g) : null;
+      const b = (what, text, sub) =>
+        h(
+          'button.btn.play.' + what + (best === what ? '.best' : ''),
+          { type: 'button', disabled: busy || !g.can(what), onclick: () => act(what) },
+          h('b', text),
+          sub && h('small', sub),
         );
-      c.moves([b('hit', 'Hit'), b('stand', 'Stand'), b('double', 'Double'), b('split', 'Split')]);
+      if (!busy && g.phase === 'insure')
+        return c.moves([b('insure', 'Insurance', c.money(g.cost('insure') / 100)), b('decline', 'No thanks')]);
+      c.moves(Object.entries(NAME).map(([k, t]) => b(k, t)));
+    }
+    /** Deals a round onto the table, or sets out one that was left part way through. */
+    async function start(r) {
+      R = r;
+      busy = true;
+      seats.forEach(s => {
+        s.pin.drop();
+        [s.chips, s.more, s.won].filter(Boolean).forEach(x => T.drop(x));
+      });
+      seats = [];
+      dealt = [];
+      shown = [];
+      hole = false;
+      g = look(r);
+      const { hands, dealer } = g;
+      buttons();
+      await T.sweep(240);
+      seats = hands.map(() => null);
+      hands.forEach((q, i) => (seats[i] = seat(r.first)));
+      layout(0);
+      tags();
+      await give(0, hands[0].cards[0]);
+      await house(dealer[0]);
+      if (hands[0].cards[1]) await give(0, hands[0].cards[1]);
+      await house(null, true);
+      for (const [i, q] of hands.entries()) for (const k of q.cards.slice(i ? 0 : 2)) await give(i, k);
+      hands.forEach((q, i) => {
+        if (q.doubled) seats[i].more = T.chips(r.first, seats[i].x + 0.72 * size(seats.length), 2.48);
+      });
+      if (c.dead || R !== r) return;
+      say.textContent = `You have ${hands[0].cards.map(cardName).join(' and ')}. Dealer shows ${cardName(dealer[0])}.`;
+      if (r.over) {
+        await play([{ t: 'hole' }]);
+        return settle();
+      }
+      busy = false;
+      tags();
+      buttons();
     }
     c.main('Bet');
     const tip = toggle('Show best move', hint, v => {
@@ -279,55 +302,13 @@ export default {
         d: ['Double', key('double')],
         p: ['Split', key('split')],
       },
-      destroy: () => {
-        if (R && !busy) {
-          g.finish();
-          settle();
-        }
-      },
+      resume: start,
       async primary() {
         if (R) return null;
-        const r = c.open();
+        const r = await c.open({});
         if (!r) return null;
-        R = r;
-        busy = true;
         c.lock(true);
-        seats.forEach(s => {
-          s.pin.drop();
-          [s.chips, s.more, s.won].filter(Boolean).forEach(x => T.drop(x));
-        });
-        seats = [];
-        dealt = [];
-        shown = [];
-        hole = false;
-        g = new Round(r.rnd, r.bet);
-        const over = g.phase === 'over',
-          first = g.hands[0].cards.slice(0, 2);
-        c.moves(['Hit', 'Stand', 'Double', 'Split'].map(t => h('button.btn', { type: 'button', disabled: true }, t)));
-        await T.sweep(240);
-        seats = [seat(r.bet)];
-        ring.visible = true;
-        tags();
-        await give(0, first[0]);
-        await house(g.dealer[0]);
-        await give(0, first[1]);
-        await house(g.dealer[1], true);
-        say.textContent = `You have ${first.map(cardName).join(' and ')}. Dealer shows ${cardName(g.dealer[0])}.`;
-        if (over) {
-          const ev = [];
-          ev.push({ t: 'hole' });
-          await play(ev);
-          await settle();
-          return null;
-        }
-        busy = false;
-        if (c.dead) {
-          g.finish();
-          await settle();
-          return null;
-        }
-        tags();
-        buttons();
+        await start(r);
         return null;
       },
     };

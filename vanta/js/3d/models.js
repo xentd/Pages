@@ -480,7 +480,7 @@ export function bot() {
     body.add(
       mesh(new T.CylinderGeometry(0.13, 0.15, 0.1, 28), r, { at: [s * 0.625, 0.05, 0], rot: [0, 0, Math.PI / 2] }),
     );
-  const leg = s =>
+  const leg = () =>
       group(
         mesh(new T.CylinderGeometry(0.055, 0.055, 0.26, 14), cr, { at: [0, -0.12, 0] }),
         mesh(new T.SphereGeometry(0.155, 24, 16), r, { at: [0, -0.27, 0.05], scale: [1, 0.62, 1.4] }),
@@ -503,10 +503,10 @@ const CHIP = {
   10: ['#2456e6', '#ffffff'],
   50: ['#13a067', '#ffffff'],
   100: ['#e01f3f', '#ffffff'],
-  500: ['#7a4be0', '#ffffff'],
-  1000: ['#f0722a', '#ffffff'],
-  5000: ['#17181d', '#e6b04a'],
-  25000: ['#e6b04a', '#17181d'],
+  500: ['#0f8799', '#ffffff'],
+  1000: ['#7a4be0', '#ffffff'],
+  5000: ['#c98a1b', '#ffffff'],
+  25000: ['#17181d', '#e6b04a'],
 };
 const chipParts = v =>
   once('chip' + v, () => {
@@ -576,12 +576,51 @@ export function stack(n) {
     breakdown(n).map((v, i) => {
       const c = chip(v);
       c.position.set(rand(-0.012, 0.012), H / 2 + i * H, rand(-0.012, 0.012));
-      c.rotation.y = rand(-0.35, 0.35) - Math.PI / 2;
+      c.rotation.y = rand(-0.35, 0.35) + Math.PI / 2;
       return c;
     }),
   );
   g.top = g.children.length * H;
   return g;
+}
+
+/** The dealer's tray: seven rows of chips standing on edge. */
+export function tray() {
+  const VALUES = [10, 50, 100, 500, 1000, 5000, 25000];
+  const g = group(
+    mesh(rbox(5.5, 0.2, 1.3, 0.09), mat('#14171f', { roughness: 0.42, clearcoat: 0.5 }), { at: [0, 0.1, 0] }),
+    mesh(rbox(5.62, 0.1, 1.42, 0.05), mat('#2a2f3c', { roughness: 0.3, metalness: 0.5 }), { at: [0, 0.05, 0] }),
+  );
+  VALUES.forEach((v, i) => {
+    const [ink, mark] = CHIP[v];
+    const side = tex(256, 256, c => {
+      c.fillStyle = ink;
+      c.fillRect(0, 0, 256, 256);
+      for (let k = 0; k < 11; k++) {
+        c.fillStyle = mark;
+        for (let b = 0; b < 4; b++) c.fillRect(((b * 64 + k * 23) % 256) + 8, k * 23.3, 26, 23);
+        c.fillStyle = '#0007';
+        c.fillRect(0, k * 23.3 + 21, 256, 2.4);
+      }
+    });
+    const row = mesh(
+      new T.CylinderGeometry(R, R, 1.02, 40),
+      mat('#fff', { map: side, roughness: 0.4, clearcoat: 0.4 }),
+      { at: [(i - 3) * 0.75, 0.24, 0], rot: [Math.PI / 2, 0, 0] },
+    );
+    g.add(row);
+  });
+  return g;
+}
+/** The shoe the cards come out of. */
+export function shoe() {
+  const dark = mat('#14171f', { roughness: 0.34, clearcoat: 0.7 });
+  return group(
+    mesh(rbox(1.5, 0.95, 2.1, 0.12), dark, { at: [0, 0.48, -0.35] }),
+    mesh(rbox(1.08, 0.3, 0.34, 0.05), mat('#c21f3e', { roughness: 0.55 }), { at: [0, 0.24, 0.62], rot: [-0.7, 0, 0] }),
+    mesh(rbox(1.5, 0.16, 0.7, 0.07), dark, { at: [0, 0.08, 0.85] }),
+    mesh(rbox(1.3, 0.04, 1.6, 0.02), mat('#2a2f3c', { roughness: 0.3, metalness: 0.5 }), { at: [0, 0.96, -0.4] }),
+  );
 }
 
 // ---- cards: 1 wide, 1.42 long, lying flat with the face up ----

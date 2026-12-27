@@ -1,4 +1,4 @@
-import { dice as D } from '../engine.js';
+import { dice as D } from '../core/engine.js';
 import { h, seg, calm, figures } from '../ui.js';
 import { sfx } from '../sound.js';
 export default {
@@ -66,13 +66,12 @@ export default {
         side.lock(on);
       },
       async primary() {
-        const r = await c.open(undefined, { t, over });
+        const r = await c.open({ t, over });
         if (!r) return null;
         c.lock(true);
         sfx('bet');
         num.className = 'num';
-        const roll = D.roll(r.rnd),
-          win = D.wins(roll, t, over),
+        const { roll, won: win } = r.view,
           ms = c.auto ? 520 : 980;
         let on = true;
         const spin = async () => {
@@ -91,11 +90,7 @@ export default {
         pin.style.left = roll + '%';
         V.done(win);
         c.trail(roll.toFixed(2), win && 'w');
-        const out = c.finish(
-          r,
-          win ? r.bet * D.mult(t, over) : 0,
-          `Rolled ${roll.toFixed(2)}, needed ${over ? 'over' : 'under'} ${t}`,
-        );
+        const out = c.finish(r);
         c.lock(false);
         return out;
       },

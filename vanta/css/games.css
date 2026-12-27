@@ -329,7 +329,7 @@
   place-items: center;
   padding: 0 9px;
   border-radius: 8px;
-  background: #0d0f1499;
+  background: #0d0f14e0;
   font-size: 14px;
   font-weight: 680;
   color: #e6e9f0;
@@ -1127,10 +1127,11 @@
 }
 .landed {
   position: absolute;
-  right: 0;
-  top: 50%;
-  translate: 0 -50%;
-  width: clamp(50px, 15cqw, 84px);
+  left: 50%;
+  top: 47%;
+  translate: -50% -50%;
+  width: clamp(58px, 14cqw, 88px);
+  box-shadow: 0 0 0 4px #0d0f14b8;
   aspect-ratio: 1;
   border-radius: 16px;
   display: grid;
@@ -1199,8 +1200,25 @@
   width: 32px;
   z-index: 2;
 }
-.cl:has(.stk) > span:first-child {
+.cl:not([style*='span']):has(.stk) > span:first-child {
   opacity: 0;
+}
+/* wide bets keep their name, with the chip beside it */
+.cl[style*='span'] .stk {
+  left: auto;
+  right: 5px;
+  translate: 0 -50%;
+}
+.cl[style*='span']:has(.stk) > span:first-child {
+  display: block;
+  translate: -13px 0;
+}
+.cl[style*='span 2'] .stk {
+  right: 2px;
+  width: 24px;
+}
+.cl[style*='span 2'] .stk b {
+  font-size: 9px;
 }
 .panel .seg button {
   min-width: 0;

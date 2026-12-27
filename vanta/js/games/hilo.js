@@ -1,10 +1,10 @@
-import { hilo as H, card } from '../engine.js';
-import { h, icon, times, amt, cardText, cardName, figures } from '../ui.js';
+import { hilo as H, card } from '../core/engine.js';
+import { h, icon, times, cardText, cardName, figures } from '../ui.js';
 import { sfx } from '../sound.js';
 export default {
   id: 'hilo',
   name: 'HiLo',
-  edge: '1.00%',
+  edge: '1.00% a guess',
   rtp: '99%',
   glow: '#0bb3c9',
   felt: true,
@@ -16,18 +16,15 @@ export default {
   ],
   replay: r => 'Cards: ' + Array.from({ length: 8 }, () => cardText(card(r))).join(' '),
   create(c) {
-    let R = null,
-      cur = null,
-      m = 1,
-      n = 0,
-      busy = false,
-      face = null,
-      past = [];
-    const S = c.view({ shadow: 6 }),
-      T = c.V.scenes.table(S, sfx, { felt: '#8a2a7a', shoe: [3.4, 0.5, -0.6] }),
-      { models: M } = c.V,
-      live = h('p.sr', { 'aria-live': 'polite' }),
-      [trio, set] = figures('Payout now', 'Right so far', 'You would get');
+    let R = null;
+    let busy = false;
+    let face = null;
+    let past = [];
+    const S = c.view({ shadow: 6 });
+    const T = c.V.scenes.table(S, sfx, { felt: '#8a2a7a', shoe: [3.4, 0.5, -0.6] });
+    const { models: M } = c.V;
+    const live = h('p.sr', { 'aria-live': 'polite' });
+    const [trio, set] = figures('Payout now', 'Right so far', 'You would get');
     c.scene.append(h('div.lay', S.el, trio, live));
     S.frame(
       [
@@ -49,125 +46,130 @@ export default {
     T.print(
       2.0,
       2.75,
-      (g, w, h2) => {
+      (g, w, tall) => {
         g.strokeStyle = '#ffffff50';
         g.lineWidth = 7;
         g.setLineDash([40, 26]);
         g.beginPath();
-        g.roundRect(14, 14, w - 28, h2 - 28, 90);
+        g.roundRect(14, 14, w - 28, tall - 28, 90);
         g.stroke();
       },
       -0.98,
       -0.36,
     );
-    const spot = { x: -0.98, y: 0.015, z: -0.36, s: 1.82, r: 0 },
-      row = (i, k) => ({ x: (i - (k - 1) / 2) * 0.47, y: 0.015 + i * 0.004, z: 1.7, s: 0.56, r: 0 });
+    const spot = { x: -0.98, y: 0.015, z: -0.36, s: 1.82, r: 0 };
+    const row = (i, k) => ({ x: (i - (k - 1) / 2) * 0.47, y: 0.015 + i * 0.004, z: 1.7, s: 0.56, r: 0 });
+    const now = () => R.view.cards.at(-1);
+    const right = () => R.view.cards.length - 1;
+    const ICON = { high: 'up', low: 'down', same: 'equal' };
+
     const paint = () => {
-      set(times(m), n, R ? amt(Math.floor(R.bet * m * 100) / 100) : '0');
-      if (!R) return c.main('Bet');
-      const o = H.options(cur.r);
+      if (!R) {
+        set(times(1), 0, '0');
+        return c.main('Bet');
+      }
+      const m = R.view.mult;
+      const n = right();
+      const get = c.money(c.worth(R, m));
+      set(times(m), n, get);
       c.moves([
-        ...o.map(o =>
+        ...H.options(now().r).map(o =>
           h(
             'button.btn.guess.' + o.key,
             { type: 'button', disabled: busy, onclick: () => guess(o) },
-            icon({ high: 'up', low: 'down', same: 'equal' }[o.key]),
+            icon(ICON[o.key]),
             h('span', h('b', o.label), h('small', `${((o.n / 13) * 100).toFixed(0)}%, ${times(m * H.step(o.n))}`)),
           ),
         ),
         h(
           'button.btn.cash.full',
           { type: 'button', disabled: busy || !n, onclick: () => cash() },
-          n ? 'Cash out ' + amt(Math.floor(R.bet * m * 100) / 100) : 'Higher or lower?',
+          n ? 'Cash out ' + get : 'Higher or lower?',
         ),
       ]);
     };
-    const shelve = () => {
+    /** Moves the last card to the row at the bottom and turns over the next. */
+    async function draw(k) {
       if (face) past.push(face);
       while (past.length > 9) {
-        const k = past.shift();
-        T.live.delete(k);
-        S.scene.remove(k);
+        const old = past.shift();
+        T.live.delete(old);
+        S.scene.remove(old);
       }
-      past.forEach((k, i) => T.move(k, row(i, past.length), 280));
-    };
-    const end = pay => {
-        const r = R;
-        R = null;
-        c.trail(pay ? times(pay / r.bet) : 'Miss', pay && 'w');
-        if (pay && n) T.spark(-0.98, -0.36);
-        c.finish(
-          r,
-          pay,
-          pay
-            ? !n
-              ? 'Left before guessing, bet returned'
-              : `${n} right in a row`
-            : `Wrong on guess ${n + 1}, the card was ${cardText(cur)}`,
-        );
-        c.lock(false);
-        paint();
-      },
-      cash = () => {
-        if (R && n && !busy) {
-          sfx('cash');
-          end(R.bet * m);
-        }
-      };
-    async function draw() {
-      cur = card(R.rnd);
-      shelve();
-      face = await T.deal(cur, { ...spot });
-      live.textContent = cardName(cur);
+      past.forEach((q, i) => T.move(q, row(i, past.length), 280));
+      face = await T.deal(k, { ...spot });
+      live.textContent = cardName(k);
     }
-    async function guess(o) {
-      if (!R || busy) return;
+    function end() {
+      const r = R;
+      const n = right();
+      R = null;
+      busy = false;
+      c.trail(r.pay ? times(r.pay / r.bet) : 'Miss', r.pay && 'w');
+      if (r.pay && n && !c.dead) T.spark(-0.98, -0.36);
+      c.finish(r);
+      c.lock(false);
+      paint();
+    }
+    async function cash() {
+      const r = R;
+      if (!r || busy || !right()) return;
       busy = true;
       paint();
-      const from = cur.r;
-      await draw();
-      if (!R) return;
-      const ok = H.wins(from, cur.r, o.key);
+      const ok = await c.act(r, { a: 'cash' });
       busy = false;
-      if (!ok) return end(0);
-      m *= H.step(o.n);
-      n++;
-      sfx('gem', n);
-      if (c.dead) return end(R.bet * m);
-      T.spark(-0.98, -0.36);
+      if (!ok) return paint();
+      sfx('cash');
+      end();
+    }
+    async function guess(o) {
+      const r = R;
+      if (!r || busy) return;
+      busy = true;
       paint();
+      if (!(await c.act(r, { a: o.key }))) {
+        busy = false;
+        return paint();
+      }
+      await draw(now());
+      if (R !== r || c.dead) return;
+      busy = false;
+      const won = !r.over || r.pay > 0;
+      if (won) {
+        sfx('gem', right());
+        T.spark(-0.98, -0.36);
+      }
+      if (r.over) return end();
+      paint();
+    }
+    async function start(r) {
+      R = r;
+      busy = true;
+      T.sweep(200);
+      face = null;
+      past = [];
+      paint();
+      for (const k of r.view.cards) await draw(k);
+      busy = false;
+      if (!c.dead) paint();
     }
     paint();
     return {
       opts: [],
       lock() {},
       keys: {
-        h: ['Higher', () => R && !busy && guess(H.options(cur.r)[0])],
-        l: ['Lower', () => R && !busy && guess(H.options(cur.r)[1])],
+        h: ['Higher', () => R && !busy && guess(H.options(now().r)[0])],
+        l: ['Lower', () => R && !busy && guess(H.options(now().r)[1])],
         c: ['Cash out', cash],
       },
-      destroy: () => {
-        if (R && !busy) end(n ? R.bet * m : R.bet);
-      },
+      resume: start,
       async primary() {
         if (R) return null;
-        const r = c.open();
+        const r = await c.open({});
         if (!r) return null;
-        R = r;
-        m = 1;
-        n = 0;
-        busy = true;
         c.lock(true);
         sfx('bet');
-        T.sweep(200);
-        face = null;
-        past = [];
-        const go = draw();
-        paint();
-        await go;
-        busy = false;
-        if (c.dead) return (R && end(R.bet), null);
-        paint();
+        await start(r);
         return null;
       },
     };

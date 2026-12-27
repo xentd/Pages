@@ -1,4 +1,4 @@
-import { baccarat as deal, baccaratPays, bacTotal, card } from '../engine.js';
+import { baccarat as deal, bacTotal, card } from '../core/engine.js';
 import { h, cardText, cardName } from '../ui.js';
 import { sfx } from '../sound.js';
 import { spots } from './spots.js';
@@ -71,12 +71,12 @@ export default {
       lock: s.lock,
       async primary() {
         if (!s.total()) return null;
-        const r = await c.open(s.total(), { bets: Object.fromEntries(s.bets) });
+        const r = await c.open(s.params(), s.total());
         if (!r) return null;
         c.lock(true);
         c.main('Dealing', { disabled: true });
         sfx('bet');
-        const g = deal(() => card(r.rnd)),
+        const g = r.view,
           seen = [[], []],
           held = [[], []];
         s.mark(() => false);
@@ -111,12 +111,8 @@ export default {
           tag[i].classList.add('w');
           T.spark(X[i], -0.05);
         }
-        let pay = 0;
-        s.bets.forEach((v, k) => {
-          pay += v * baccaratPays(k, g.winner);
-        });
-        c.trail(g.winner[0].toUpperCase() + g.winner.slice(1), pay > r.bet && 'w');
-        c.finish(r, pay, `${{ tie: 'Tie', player: 'Player won', banker: 'Banker won' }[g.winner]}, ${g.P} to ${g.B}`);
+        c.trail(g.winner[0].toUpperCase() + g.winner.slice(1), r.pay > r.bet && 'w');
+        c.finish(r);
         c.lock(false);
         s.mark(k => k === g.winner);
         return null;

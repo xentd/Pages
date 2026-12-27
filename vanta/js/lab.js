@@ -1,9 +1,9 @@
 /* The test lab: checks that run in this browser, on this device, against the same code the games use.
    Nothing here can change the result of a real bet or touch the wallet. */
-import * as E from './engine.js';
-import { Round, advise } from './blackjack.js';
-import { check, settle } from './rounds.js';
-import { COINS, START, inCoin } from './coins.js';
+import * as E from './core/engine.js';
+import { Round, advise } from './core/blackjack.js';
+import { check, replay } from './core/games.js';
+import { COINS, START, inCoin } from './core/coins.js';
 import { store } from './store.js';
 import { h, $, fill, icon, toast, times } from './ui.js';
 import { sfx, loop, stopLoops, SOUND_NAMES } from './sound.js';
@@ -174,14 +174,14 @@ const TESTS = [
       let net = 0,
         most = 0;
       await sim(6e4, () => {
-        const g = new Round(rnd, 1);
+        const g = new Round(rnd, 100);
         for (let k = 0; g.phase !== 'over'; k++) {
           need(k < 60);
           g.move(advise(g));
         }
         most = Math.max(most, g.hands.length);
         for (const x of g.hands) {
-          net += x.back - x.bet;
+          net += (x.back - x.bet) / 100;
           if (x.aces) need(x.cards.length === 2);
         }
         const d = E.bjValue(g.dealer).total;
@@ -215,14 +215,14 @@ const TESTS = [
   ],
   [
     'Rules',
-    'Race rounds reject bad bets and match the site’s maths',
+    'Bad bets are refused, and a replayed round always gives the same result',
     () => {
       for (const [g, p, b] of [
-        ['dice', { t: 1, over: true }, 5],
+        ['dice', { t: 1, over: true }, 500],
         ['dice', { t: 50, over: true }, -1],
-        ['keno', { mode: 'bold', picks: [1, 1] }, 5],
-        ['roulette', { bets: { 99: 5 } }],
-        ['mines', {}, 5],
+        ['keno', { mode: 'bold', picks: [1, 1] }, 500],
+        ['roulette', { bets: { 99: 500 } }],
+        ['mines', {}, 500],
       ]) {
         let bad = false;
         try {
@@ -233,11 +233,17 @@ const TESTS = [
         need(bad, g);
       }
       for (let i = 0; i < 300; i++) {
-        const v = E.dice.roll(E.stream('a', 'b', i));
-        need(
-          settle('dice', { t: 50, over: true }, 10, 'a', 'b', i).pay ===
-            (v > 50 ? Math.round(10 * E.dice.mult(50, true) * 100) / 100 : 0),
-        );
+        const o = {
+          game: 'mines',
+          params: { mines: 3 },
+          stake: 1000,
+          server: 'a',
+          client: 'b',
+          nonce: i,
+          moves: [{ a: 'pick', i: 7 }],
+        };
+        const [x, y] = [replay(o), replay(o)];
+        need(x.over === y.over && x.pay === y.pay && x.over === !!x.view().bombs?.includes(7));
       }
     },
   ],
@@ -245,7 +251,12 @@ const TESTS = [
     'Site',
     'The wallet adds up',
     () => {
-      near(store.total(), COINS.reduce((a, c) => a + store.held(c.id), 0) + store.state.open, 0.011, 'Total');
+      near(
+        store.total(),
+        COINS.reduce((a, c) => a + store.held(c.id), 0),
+        0.011,
+        'Total',
+      );
       need(COINS.every(c => c.rate > 0 && inCoin(100, c.id).length));
       need(START === 10000);
       return `${COINS.length} coins`;

@@ -9,7 +9,6 @@ import {
   ease,
   mat,
   gold,
-  chrome,
   lamp,
   tex,
   glow,
@@ -21,13 +20,11 @@ import {
   group,
   Many,
   V_MARK,
-  keep,
 } from './kit.js';
 import * as M from './models.js';
 import { calm } from '../ui.js';
 const GREEN = '#1fc98b',
   RED = '#e8274a',
-  AMBER = '#e6b04a',
   UP = V3(0, 1, 0);
 const neon = c => lamp(c),
   hueSet = (m, c) => m.color.set(c);
@@ -378,7 +375,7 @@ export function tiles(S, o) {
     };
     return cell;
   });
-  S.on((dt, t) => {
+  S.on(dt => {
     if (!calm()) for (const c of cells) if (c.item && c.state === 'gem') c.item.rotateY(dt * 0.7);
   });
   S.frame(
@@ -457,8 +454,7 @@ export function plinko(S, sfx) {
     live = [];
   let board,
     slots = [],
-    rows = 12,
-    slotG;
+    rows = 12;
   const white = new T.Color('#fff'),
     X = (r, i) => i - (r + 2) / 2,
     DY = 0.92,
@@ -1085,14 +1081,13 @@ export function crash(S) {
     ),
     area = strip(shade('float k=v.y*v.y*(.15+.85*v.x);gl_FragColor=vec4(c*k*.55,0.);'), 1),
     stars = S.add(new Many(new T.SphereGeometry(0.03, 6, 5), lamp('#cfc4f0'), 70, { cast: false, receive: false })),
-    st = Array.from({ length: 70 }, () => [rand(-3, W + 3), rand(-1, H + 2), rand(-6, -1), rand(0.4, 1.6)]),
-    grid = [0, 1, 2, 3].map(i =>
-      S.add(
-        mesh(
-          new T.PlaneGeometry(W + 0.6, 0.014),
-          new T.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: i ? 0.16 : 0.5 }),
-          { cast: false, at: [W / 2, (i / 3) * H * 0.94, -0.3] },
-        ),
+    st = Array.from({ length: 70 }, () => [rand(-3, W + 3), rand(-1, H + 2), rand(-6, -1), rand(0.4, 1.6)]);
+  for (const i of [0, 1, 2, 3])
+    S.add(
+      mesh(
+        new T.PlaneGeometry(W + 0.6, 0.014),
+        new T.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: i ? 0.16 : 0.5 }),
+        { cast: false, at: [W / 2, (i / 3) * H * 0.94, -0.3] },
       ),
     );
   const boomL = S.add(glow('#ffb35a', 9, 0)),
@@ -1354,7 +1349,6 @@ export function heist(S, sfx) {
     ),
     lip = mesh(new T.BoxGeometry(80, 0.05, 0.05), neon('#e8274a'), { at: [30, -0.02, 2.2], cast: false });
   let gates = [],
-    cam = 0,
     at = 0,
     run = 0,
     dead = false;
@@ -1438,7 +1432,6 @@ export function heist(S, sfx) {
       vault && world.remove(vault);
       dead = false;
       at = 0;
-      cam = 0;
       world.position.x = 0;
       b.position.set(0, 0.82, 0.2);
       b.rotation.set(0, 0.55, 0);
@@ -1462,6 +1455,18 @@ export function heist(S, sfx) {
           0,
         ),
       );
+    },
+    /** Stands the bot past the gates it has already cleared. */
+    place(n) {
+      at = n;
+      const x0 = gates[0].x - GAP;
+      b.position.x = x0 + n * GAP;
+      world.position.x = -b.position.x;
+      gates.slice(0, n).forEach(g => {
+        g.off = 1;
+        g.B.forEach(q => (q.visible = false));
+        g.l.set(0);
+      });
     },
     async go(ok, last) {
       const g = gates[at],
@@ -1615,10 +1620,82 @@ export function table(S, sfx, o = {}) {
     m.renderOrder = 2;
     return S.add(m);
   };
+  /** Lettering that follows the curve of the table. `r` is the distance from the dealer's side, where the curve is centred. */
+  const arc = (text, r, size, colour = '#ffffff', stretch = 'normal') => {
+    const { cz } = o.rail;
+    const W = 7;
+    const D = 2.2;
+    print(
+      W,
+      D,
+      (g, w, tall) => {
+        const u = w / W;
+        g.translate(w / 2, (cz - (cz + r - D / 2)) * u);
+        g.fillStyle = colour;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fontStretch = stretch;
+        g.font = `800 ${size * u}px Archivo`;
+        const gap = size * 0.05;
+        const wide = [...text].map(c => g.measureText(c).width / u + gap);
+        let a = wide.reduce((x, y) => x + y, 0) / r / 2;
+        [...text].forEach((c, i) => {
+          a -= wide[i] / r / 2;
+          g.save();
+          g.rotate(a);
+          g.fillText(c, 0, r * u);
+          g.restore();
+          a -= wide[i] / r / 2;
+        });
+        return tall;
+      },
+      0,
+      cz + r,
+    );
+  };
+  if (o.rail) {
+    // a curved, padded rail along the player's side, with dark floor beyond it
+    const { cz, r } = o.rail;
+    const floor = mesh(new T.RingGeometry(r, 40, 160, 1, Math.PI, Math.PI), mat('#0c0e13', { roughness: 0.95 }), {
+      rot: [-Math.PI / 2, 0, 0],
+      at: [0, 0.012, cz],
+      cast: false,
+    });
+    const pad = mesh(
+      new T.TorusGeometry(r + 0.2, 0.24, 18, 200, Math.PI),
+      mat('#1b1e27', { roughness: 0.62, clearcoat: 0.12 }),
+      { rot: [Math.PI / 2, 0, 0], at: [0, 0.04, cz] },
+    );
+    const line = mesh(
+      new T.TorusGeometry(r - 0.06, 0.022, 8, 200, Math.PI),
+      mat(o.trim || '#ffffff', { roughness: 0.35, metalness: 0.4 }),
+      { rot: [Math.PI / 2, 0, 0], at: [0, 0.03, cz], cast: false },
+    );
+    floor.renderOrder = 3;
+    S.add(floor, pad, line);
+    for (const [d, a] of [
+      [0.34, 0.5],
+      [-0.34, 0.5],
+    ]) {
+      const m = mesh(
+        new T.RingGeometry(o.rail.text + d, o.rail.text + d + 0.022, 160, 1, Math.PI * 1.25, Math.PI * 0.5),
+        new T.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: a * 0.7 }),
+        { rot: [-Math.PI / 2, 0, 0], at: [0, 0.007, cz], cast: false, receive: false },
+      );
+      m.renderOrder = 2;
+      S.add(m);
+    }
+    const t = S.add(M.tray());
+    t.position.set(0, 0, o.rail.tray ?? -3.4);
+    const box = S.add(M.shoe());
+    box.position.set(o.shoe[0], 0, o.shoe[2] - 0.5);
+    box.rotation.y = -0.42;
+  }
   const shoe = V3(...(o.shoe || [3.6, 0.5, -2.6])),
     live = new Set();
   const api = {
     print,
+    arc,
     live,
     shoe,
     /** Slides a card in from the shoe, just off the table, to a place on the table, turning it over on the way unless down is set. */
