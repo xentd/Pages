@@ -1,19 +1,15 @@
 import { store, session, cents } from './store.js';
 import * as E from './engine.js';
 import { $, h, fill, icon, money, times, val, dialog, field, seg, toggle, toast, chart, sfx } from './ui.js';
-import { GAMES, byId } from './games/index.js';
-import { TIERS, tier } from './vip.js';
+import { GAMES, TABLES, byId } from './games/index.js';
+import { rank } from './vip.js';
+import { span } from './rewards.js';
 
-const wait = ms => { const m = Math.ceil(ms / 6e4); return m > 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
 export function wallet() {
-  const s = store.state, t = tier(), left = store.dailyIn();
+  const s = store.state, t = rank(), left = store.dailyIn();
   const d = dialog('Wallet', 'gift', [h('div.stats', h('div', h('small', 'Balance'), h('b', val(s.balance))), h('div', h('small', 'Total wagered'), h('b', val(s.wagered)))), h('p', 'Vanta runs on free credits. They have no cash value and can’t be bought, sold or withdrawn.'),
-    h('button.btn.red', { type: 'button', style: 'height:50px', disabled: left > 0, onclick: () => { const n = store.claimDaily(t.daily); if (n) { sfx('win'); toast(`${money(n)} credits added`); } d.close(); } }, left ? `Next daily credits in ${wait(left)}` : `Claim ${money(t.daily)} daily credits`),
+    h('button.btn.red', { type: 'button', style: 'height:50px', disabled: left > 0, onclick: () => { const n = store.claimDaily(t.daily); if (n) { sfx('win'); toast(`${money(n)} credits added`); } d.close(); } }, left ? `Next daily credits in ${span(left)}` : `Claim ${money(t.daily)} daily credits`),
     h('button.btn', { type: 'button', disabled: s.balance >= 10000, onclick: () => { store.refill(); toast('Balance topped up to 10,000'); d.close(); } }, s.balance >= 10000 ? 'Free top-up opens below 10,000 credits' : 'Top up to 10,000 for free')]);
-}
-export function vip() {
-  const t = tier(), w = store.state.wagered;
-  dialog('VIP Club', 'crown', [h('div.f', h('span', h('b', t.name), t.next ? `${money(cents(t.next.from - w))} to ${t.next.name}` : 'Top level'), h('div.bar', h('i', { style: `width:${Math.max(2, t.part * 100)}%` }))), h('p', 'You move up as you wager credits. A higher level means more free daily credits.'), h('div.tiers', TIERS.map((x, i) => h('div' + (i === t.i ? '.on' : ''), h('i.badge', { style: `--tier:${x.skin};font-style:normal` }, x.name[0]), x.name, h('small', `${x.from ? 'From ' + money(x.from) + ' wagered' : 'Everyone starts here'}`, h('br'), `${money(x.daily)} a day`))))]);
 }
 export function stats(float) {
   const make = () => { const net = cents(session.back - session.staked), b = (k, v, c = '') => h('div', h('small', k), h('b' + c, v)); return [chart(session.line), h('div.stats', b('Profit', (net > 0 ? '+' : net < 0 ? '−' : '') + money(Math.abs(net)), net > 0 ? '.up' : ''), b('Wagered', money(session.staked)), b('Rounds', money(session.rounds)), b('Time', `${Math.floor((Date.now() - session.since) / 6e4)} min`))]; };
@@ -40,6 +36,13 @@ export function fairness(start = 'seeds', pre = {}) {
     edge: () => [h('p', 'The house edge is the share of each bet a game keeps on average. These figures are checked by the test script that ships with the code.'), h('div.tiers', GAMES.map(g => h('div', icon(g.id), g.name, h('small', g.edge))))],
   };
   const tabs = seg([['seeds', 'Seeds'], ['verify', 'Verify'], ['edge', 'House edge']], start, v => show(v)), show = v => { tabs.pick(v); fill(box, views[v]()); }; show(start); dialog('Provably fair', 'shield', [tabs, box]);
+}
+/** Quick search: Ctrl K, / or the Search buttons. */
+export function search() {
+  const q = h('input', { type: 'search', placeholder: 'Search games', 'aria-label': 'Search games', autocomplete: 'off' }), out = h('div.found'), go = id => { d.close(); location.hash = '#/' + id; };
+  const all = [...GAMES.map(g => ({ name: g.name, sub: 'RTP ' + g.rtp, img: g.id, to: g.id })), ...TABLES.map(t => ({ name: t.name, sub: `${money(t.min)} to ${money(t.max)}`, img: 't-' + t.id, to: `${t.game}/${t.id}` })), { name: 'Rewards and ranks', sub: 'Daily credits, rakeback, challenges', ic: 'gift', to: 'rewards' }];
+  const paint = () => { const k = q.value.trim().toLowerCase(), l = all.filter(x => x.name.toLowerCase().includes(k)); fill(out, l.length ? l.map(x => h('button', { type: 'button', onclick: () => go(x.to) }, x.ic ? icon(x.ic) : h('img', { src: `img/${x.img}.webp`, alt: '' }), h('span', h('b', x.name), h('small', x.sub)))) : h('p.mute', `Nothing matches “${q.value.trim()}”.`)); };
+  const d = dialog('Search', 'search', [h('div.search.lone', icon('search'), q), out, h('button.btn', { type: 'button', onclick: () => go(GAMES[Math.random() * GAMES.length | 0].id) }, icon('shuffle'), 'Random game')], true); q.addEventListener('input', paint); q.addEventListener('keydown', e => { if (e.key === 'Enter') $('button', out)?.click(); }); paint(); q.focus();
 }
 export function betInfo(r) {
   const g = byId[r.g], s = store.seedFor(r.h), d = dialog(`${g.name} bet`, g.id, [h('p', r.note + '.'), h('div.stats', h('div', h('small', 'Bet'), h('b', val(r.b))), h('div', h('small', 'Multiplier'), h('b', times(r.p / r.b))), h('div', h('small', 'Payout'), h('b' + (r.p > r.b ? '.up' : ''), val(r.p)))), h('div.f', h('span', 'Server seed hash'), h('code.code', r.h)), h('div.two', h('div.f', h('span', 'Client seed'), h('code.code', r.c)), h('div.f', h('span', 'Bet number'), h('code.code', r.n))),

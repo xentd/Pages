@@ -1,8 +1,10 @@
 # Vanta Casino
 
-Ten original casino games that run in the browser with free credits. There are no deposits, withdrawals or prizes.
+Fifteen original casino games that run in the browser with free credits. There are no deposits, withdrawals or prizes.
 
-**Games:** Dice, Mines, Plinko, Keno, Limbo, Blackjack, Crash, Roulette, Baccarat and HiLo, plus six tables with their own limits.
+**Games:** Heist, Dice, Mines, Crash, Plinko, Tower, Blackjack, Wheel, Limbo, Roulette, Coinflip, Keno, Poker, HiLo and Baccarat, plus six tables with their own limits.
+
+**Rewards:** eight ranks, daily credits, rakeback and eight weekly challenges. All of it pays in free credits.
 
 ## Run it
 
@@ -25,6 +27,7 @@ To put it online with GitHub Pages: **Settings → Pages → Deploy from a branc
 | `js/store.js` | Credits, seeds, bets and settings, saved in the browser |
 | `js/games/` | One file per game |
 | `js/game.js` | The shared game page: bet panel, autobet, toolbar, results |
+| `js/vip.js`, `js/rewards.js` | Ranks, rakeback and challenges, and the Rewards page |
 | `js/lobby.js`, `js/dialogs.js`, `js/app.js` | Lobby, pop-ups, menu and routing |
 | `css/` | `shell.css` for the site, `games.css` for the games |
 | `img/` | 3D artwork, rendered in Blender for this project |

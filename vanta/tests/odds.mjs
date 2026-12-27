@@ -22,6 +22,11 @@ const k = []; for (const mode in E.KENO) for (const n in E.KENO[mode]) k.push(E.
 const h = []; for (let r = 1; r <= 13; r++) for (const o of E.hilo.options(r)) { let w = 0; for (let x = 1; x <= 13; x++) w += E.hilo.wins(r, x, o.key); assert.equal(w, o.n); h.push(w / 13 * E.hilo.step(o.n)); } show('Hi-Lo, each step', ...range(h));
 for (const key of ['7', '0', 'red', 'black', 'odd', 'even', 'low', 'high', 'd1', 'd3', 'c1', 'c3']) { let s = 0; for (let n = 0; n <= 36; n++) s += E.roulettePays(key, n); assert(Math.abs(s / 37 - 36 / 37) < 1e-9, key); } show('Roulette', 36 / 37);
 
+{ const c = []; for (const [p, n] of [[.5, E.FLIPS], ...Object.values(E.HEIST).map(d => [d.p, d.gates]), ...Object.keys(E.TOWER).map(d => [E.towerChance(d), E.FLOORS])]) for (let i = 1; i <= n; i++) c.push(E.climb(p, i) * p ** i); show('Coinflip, Heist, Tower', ...within(range(c), .98)); }
+{ const w = []; for (const risk of ['low', 'medium', 'high']) for (const n of [10, 20, 30, 40, 50]) { const t = E.wheelSlots(risk, n); assert.equal(t.length, n); w.push(t.reduce((a, v) => a + v, 0) / n); } show('Wheel', ...within(range(w), .9899)); }
+{ // every five-card hand, against the textbook counts
+  const n = {}, d = Array.from({ length: 52 }, (_, i) => E.deckCard(i)); for (let a = 0; a < 48; a++) for (let b = a + 1; b < 49; b++) for (let c = b + 1; c < 50; c++) for (let e = c + 1; e < 51; e++) for (let f = e + 1; f < 52; f++) { const k = E.pokerHand([d[a], d[b], d[c], d[e], d[f]]); if (k) n[k] = (n[k] || 0) + 1; }
+  assert.deepEqual(n, { 'Royal flush': 4, 'Straight flush': 36, 'Four of a kind': 624, 'Full house': 3744, 'Flush': 5108, 'Straight': 10200, 'Three of a kind': 54912, 'Two pair': 123552, 'Jacks or better': 337920 }); console.log('Poker hands match all 2,598,960 deals'); }
 { const N = 4e6, s = { player: 0, banker: 0, tie: 0 }; const nx = () => E.card(Math.random); for (let i = 0; i < N; i++) { const r = E.baccarat(nx); for (const side in s) s[side] += E.baccaratPays(side, r.winner); }
   for (const side in s) show(`Baccarat, ${side} (simulated)`, s[side] / N); }
 
