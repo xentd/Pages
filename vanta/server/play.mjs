@@ -1,0 +1,350 @@
+/* Betting. The server picks the result, holds the stake, works out the payout and writes it all down in one step.
+   The page only ever sends choices, and is only ever told what the player is allowed to know. */
+import { EventEmitter, once } from 'node:events';
+import { q, atomic } from './db.mjs';
+import { account, post, HOUSE } from './ledger.mjs';
+import { config } from './config.mjs';
+import { code as newCode, limit, refuse } from './util.mjs';
+import { takeNonce, seedById, secretOf } from './fair.mjs';
+import { allowPlay, spend, visitFor } from './safer.mjs';
+import { tellBet } from './live.mjs';
+import { check, replay, publicView, RULES, RuleError } from '../js/core/games.js';
+import { tableById } from '../js/core/catalog.js';
+import { coinById } from '../js/core/coins.js';
+import { rakeback, tasksWon, weekOf } from '../js/core/rewards.js';
+import { POLICY } from '../js/core/safer.js';
+
+export const policy = config.rules === 'uk' ? POLICY.live : POLICY.test;
+const settled = new EventEmitter().setMaxListeners(0);
+const byCode = (user, code) =>
+  q('SELECT * FROM rounds WHERE user=? AND code=?').get(user, String(code || '')) ||
+  refuse(404, 'That round doesn’t exist');
+
+/** Turns a broken rule into a message for the player, and leaves real faults alone. */
+const rules = f => {
+  try {
+    return f();
+  } catch (e) {
+    if (e instanceof RuleError) refuse(400, e.message);
+    throw e;
+  }
+};
+const rebuild = (row, moves = JSON.parse(row.moves)) => {
+  const seed = seedById(row.seed);
+  return replay({
+    game: row.game,
+    params: JSON.parse(row.params),
+    stake: row.bet,
+    server: secretOf(seed),
+    client: row.client,
+    nonce: row.nonce,
+    moves,
+  });
+};
+const accounts = row => ({
+  cash: account(row.user, row.book, row.asset, 'cash', row.season),
+  stakes: account(HOUSE, row.book, row.asset, 'stakes', row.season),
+  bank: account(HOUSE, row.book, row.asset, 'bank', row.season),
+});
+
+export function walletOf(user) {
+  const balances = {};
+  for (const a of q("SELECT asset,balance FROM accounts WHERE owner=? AND book='test' AND kind='cash'").all(user))
+    balances[a.asset] = a.balance;
+  const r = q('SELECT * FROM rewards WHERE user=?').get(user);
+  const week = weekOf();
+  return {
+    balances,
+    race:
+      q("SELECT balance FROM accounts WHERE owner=? AND book='race' AND kind='cash' AND season=?").get(user, week)
+        ?.balance ?? null,
+    wagered: r.wagered,
+    rake: r.rake,
+    claimed: r.claimed,
+    daily: r.daily_at,
+    week,
+    tasks: Object.fromEntries(
+      q('SELECT key,claimed FROM tasks WHERE user=? AND week=?')
+        .all(user, week)
+        .map(t => [t.key, t.claimed ? 'claimed' : 'ready']),
+    ),
+  };
+}
+/** Everything a page needs to draw a round. */
+function describe(row, r = rebuild(row)) {
+  const seed = seedById(row.seed);
+  return {
+    code: row.code,
+    game: row.game,
+    table: row.tbl,
+    race: row.book === 'race',
+    coin: row.asset,
+    bet: row.bet,
+    params: JSON.parse(row.params),
+    nonce: row.nonce,
+    client: row.client,
+    hash: seed.hash,
+    step: JSON.parse(row.moves).length,
+    t: row.started,
+    ...publicView(r),
+    ...(r.over && { moves: JSON.parse(row.moves) }),
+    ...(row.ends && row.state === 'open' && { elapsed: Date.now() - row.started }),
+  };
+}
+
+function raise(row, amount, ref) {
+  const a = accounts(row);
+  if (a.cash.balance < amount) refuse(400, 'Not enough balance for that bet', { funds: true });
+  post(ref === row.code ? 'bet' : 'raise', row.user, ref, [
+    [a.cash, -amount],
+    [a.stakes, amount],
+  ]);
+}
+
+function finish(row, r) {
+  const now = Date.now();
+  const a = accounts(row);
+  const mult = r.pay / r.staked;
+  post('settle', row.user, row.code, [
+    [a.stakes, -r.staked],
+    [a.cash, r.pay],
+    [a.bank, r.staked - r.pay],
+  ]);
+  q("UPDATE rounds SET state='done', pay=?, note=?, ended=? WHERE id=?").run(r.pay, r.note, now, row.id);
+  q(`INSERT INTO totals(user,book,game,rounds,staked,paid,won,best,top) VALUES(?,?,?,1,?,?,?,?,?)
+     ON CONFLICT DO UPDATE SET rounds=rounds+1, staked=staked+excluded.staked, paid=paid+excluded.paid, won=won+excluded.won, best=MAX(best,excluded.best), top=MAX(top,excluded.top)`).run(
+    row.user,
+    row.book,
+    row.game,
+    r.staked,
+    r.pay,
+    r.pay > r.staked ? 1 : 0,
+    mult,
+    Math.max(0, r.pay - r.staked),
+  );
+  if (row.book === 'race')
+    return q('UPDATE race SET rounds=rounds+1, best=MAX(best,?) WHERE week=? AND user=?').run(
+      mult,
+      row.season,
+      row.user,
+    );
+  spend(row.user, { paid: r.pay });
+  q('UPDATE visits SET rounds=rounds+1, staked=staked+?, paid=paid+? WHERE id=?').run(r.staked, r.pay, row.visit);
+  const { wagered } = q('SELECT wagered FROM rewards WHERE user=?').get(row.user);
+  q('UPDATE rewards SET wagered=wagered+?, rake=rake+? WHERE user=?').run(
+    r.staked,
+    rakeback(r.staked, wagered),
+    row.user,
+  );
+  for (const t of tasksWon(weekOf(now), { game: row.game, stake: r.staked, pay: r.pay }))
+    q('INSERT OR IGNORE INTO tasks(user,week,key) VALUES(?,?,?)').run(row.user, weekOf(now), t.key);
+}
+/** After the step is saved: let waiting pages know, and add the bet to the live list. */
+function announce(row, r) {
+  settled.emit(row.code);
+  if (row.book !== 'test') return;
+  const u = q('SELECT name,hidden FROM users WHERE id=?').get(row.user);
+  tellBet({
+    id: row.code,
+    name: u.hidden ? null : u.name,
+    game: row.game,
+    bet: r.staked,
+    pay: r.pay,
+    coin: row.asset,
+    t: Date.now(),
+  });
+}
+
+export function start(u, b) {
+  limit('bets' + u.id, 24, 2000);
+  if (typeof b.key !== 'string' || !/^[\w-]{8,40}$/.test(b.key)) refuse(400, 'Bad request');
+  const again = q('SELECT * FROM rounds WHERE user=? AND key=?').get(u.id, b.key);
+  if (again) return { round: describe(again), wallet: walletOf(u.id) }; // the same request sent twice is one bet
+  const c = rules(() => check(b.game, b.params, b.bet));
+  const race = b.race === true;
+  const table = b.table ? tableById[b.table] : null;
+  if (b.table && (table?.game !== b.game || race)) refuse(400, 'That table doesn’t exist');
+  if (table && (c.stake < table.min * 100 || c.stake > table.max * 100))
+    refuse(400, `Bets at this table are $${table.min} to $${table.max}`);
+  if (c.params.pace > 1 && !policy.fast) refuse(400, 'Faster play is switched off');
+  const asset = race ? 'RACE' : coinById[String(b.coin).toLowerCase()]?.sym || refuse(400, 'Choose a coin');
+  let row, r;
+  atomic(() => {
+    allowPlay(u, race ? 0 : c.stake);
+    if (
+      q("SELECT 1 FROM rounds WHERE user=? AND game=? AND book=? AND state='open'").get(
+        u.id,
+        b.game,
+        race ? 'race' : 'test',
+      )
+    )
+      refuse(409, 'You have a round open in this game', { open: true });
+    if (q("SELECT COUNT(*) n FROM rounds WHERE user=? AND state='open'").get(u.id).n >= policy.together)
+      refuse(400, 'Finish your open game first');
+    if (policy.cycle && q('SELECT 1 FROM rounds WHERE user=? AND started>?').get(u.id, Date.now() - policy.cycle))
+      refuse(429, `Rounds are at least ${policy.cycle / 1000} seconds apart`, { cycle: true });
+    if (race) enterRace(u.id);
+    const seed = takeNonce(u.id);
+    const code = newCode(12);
+    q(
+      'INSERT INTO rounds(code,key,user,visit,game,tbl,book,asset,season,seed,client,nonce,params,bet,staked,started) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+    ).run(
+      code,
+      b.key,
+      u.id,
+      visitFor(u).id,
+      b.game,
+      table?.id ?? null,
+      race ? 'race' : 'test',
+      asset,
+      race ? weekOf() : 0,
+      seed.id,
+      seed.client,
+      seed.nonce,
+      JSON.stringify(c.params),
+      c.stake,
+      c.stake,
+      Date.now(),
+    );
+    row = q('SELECT * FROM rounds WHERE code=?').get(code);
+    raise(row, c.stake, code);
+    if (!race) spend(u.id, { stake: c.stake });
+    r = rebuild(row);
+    if (r.over) finish(row, r);
+    else if (r.endsAt) {
+      row.ends = row.started + r.endsAt;
+      q('UPDATE rounds SET ends=? WHERE id=?').run(row.ends, row.id);
+    }
+    row = q('SELECT * FROM rounds WHERE id=?').get(row.id);
+  });
+  if (r.over) announce(row, r);
+  return { round: describe(row, r), wallet: walletOf(u.id) };
+}
+
+/** Plays one move. `step` is how many moves the page has seen, so a repeat or a late tap changes nothing. */
+function play(row, step, move) {
+  let r;
+  atomic(() => {
+    row = q('SELECT * FROM rounds WHERE id=?').get(row.id);
+    r = rebuild(row);
+    const moves = JSON.parse(row.moves);
+    if (row.state === 'done' || step !== moves.length) return;
+    const m = RULES[row.game].timed ? { a: move?.a, at: Date.now() - row.started } : cleanMove(move);
+    const cost = rules(() => r.cost(m));
+    if (cost) {
+      if (row.book === 'test') {
+        allowPlay(q('SELECT * FROM users WHERE id=?').get(row.user), cost, true);
+        spend(row.user, { stake: cost });
+      }
+      raise(row, cost, `${row.code}:${step}`);
+    }
+    rules(() => r.move(m));
+    q('UPDATE rounds SET moves=?, staked=? WHERE id=?').run(JSON.stringify([...moves, m]), r.staked, row.id);
+    if (r.over) finish({ ...row, staked: r.staked }, r);
+  });
+  const now = q('SELECT * FROM rounds WHERE id=?').get(row.id);
+  if (now.state === 'done' && row.state === 'open') announce(now, r);
+  return now;
+}
+/** Only the fields a move can have, so nothing else a page sends is ever stored. */
+const cleanMove = m => ({
+  a: String(m?.a || '').slice(0, 12),
+  ...(Number.isInteger(m?.i) && { i: m.i }),
+  ...(Array.isArray(m?.hold) && { hold: m.hold.slice(0, 5) }),
+});
+
+export function move(u, b) {
+  limit('moves' + u.id, 40, 2000);
+  const row = play(byCode(u.id, b.code), b.step, b.move);
+  return { round: describe(row), wallet: walletOf(u.id) };
+}
+/** Holds the line until a timed round ends, so the page learns about a crash the moment it happens and no sooner. */
+export async function wait(u, b) {
+  limit('wait' + u.id, 120, 6e4);
+  let row = byCode(u.id, b.code);
+  if (row.state === 'open' && row.ends) {
+    const left = row.ends - Date.now();
+    if (left > 0) {
+      const stop = new AbortController();
+      await Promise.race([
+        once(settled, row.code, { signal: stop.signal }).catch(() => {}),
+        new Promise(f => setTimeout(f, Math.min(left + 1, 25000))),
+      ]);
+      stop.abort();
+    }
+    row = byCode(u.id, b.code);
+    if (row.state === 'open' && row.ends <= Date.now()) row = play(row, 0, { a: 'end' });
+  }
+  return { round: describe(row), wallet: walletOf(u.id) };
+}
+/** Settles timed rounds nobody is watching. */
+export function sweep() {
+  for (const row of q("SELECT * FROM rounds WHERE state='open' AND ends IS NOT NULL AND ends<=?").all(Date.now()))
+    play(row, 0, { a: 'end' });
+}
+
+export const openRounds = user =>
+  q("SELECT * FROM rounds WHERE user=? AND state='open' ORDER BY id")
+    .all(user)
+    .map(r => describe(r));
+const line = r => ({
+  id: r.code,
+  g: r.game,
+  table: r.tbl,
+  race: r.book === 'race',
+  b: r.staked,
+  first: r.bet,
+  p: r.pay,
+  t: r.ended,
+  n: r.nonce,
+  h: r.hash,
+  c: r.client,
+  k: r.asset.toLowerCase(),
+  note: r.note,
+  params: JSON.parse(r.params),
+  moves: JSON.parse(r.moves),
+  sealed: r.revealed !== 'revealed',
+});
+export function history(user, { before, game, only }) {
+  const id = Math.max(0, Number(before) || 0) || Number.MAX_SAFE_INTEGER;
+  const rows = q(
+    `SELECT r.*, s.hash, s.state revealed FROM rounds r JOIN seeds s ON s.id=r.seed WHERE r.user=? AND r.state='done' AND r.id<? AND (?='' OR r.game=?) AND (?='' OR (?='wins' AND r.pay>r.staked) OR (?='race' AND r.book='race')) ORDER BY r.id DESC LIMIT 40`,
+  ).all(user, id, game || '', game || '', only || '', only || '', only || '');
+  return { list: rows.map(line), more: rows.length === 40 ? rows.at(-1).id : null };
+}
+const shown = rows =>
+  rows.map(r => ({
+    id: r.code,
+    name: r.hidden ? null : r.name,
+    game: r.game,
+    bet: r.staked,
+    pay: r.pay,
+    coin: r.asset,
+    t: r.ended,
+  }));
+/** Real bets by real accounts, and nothing else. An empty list stays empty. */
+export const feed = () => ({
+  latest: shown(
+    q(
+      "SELECT r.*,u.name,u.hidden FROM rounds r INDEXED BY rounds_recent JOIN users u ON u.id=r.user WHERE r.state='done' AND r.book='test' ORDER BY r.ended DESC LIMIT 12",
+    ).all(),
+  ),
+  top: shown(
+    q(
+      "SELECT r.*,u.name,u.hidden FROM rounds r INDEXED BY rounds_recent JOIN users u ON u.id=r.user WHERE r.state='done' AND r.book='test' AND r.ended>? AND r.pay>r.staked ORDER BY r.pay-r.staked DESC LIMIT 12",
+    ).all(Date.now() - 864e5),
+  ),
+});
+
+export const RACE_START = 1000000;
+/** Every player starts each week's race with the same credits. They can't be bought, sent or paid out. */
+export function enterRace(user) {
+  const week = weekOf();
+  atomic(() => {
+    if (!q('INSERT OR IGNORE INTO race(week,user) VALUES(?,?)').run(week, user).changes) return;
+    post('race entry', user, `race:${week}:${user}`, [
+      [account(user, 'race', 'RACE', 'cash', week), RACE_START],
+      [account(HOUSE, 'race', 'RACE', 'rewards', week), -RACE_START],
+    ]);
+  });
+}
