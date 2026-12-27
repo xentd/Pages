@@ -14,7 +14,7 @@ export default {
     return {
       opts: [side], lock: on => { range.disabled = on; side.lock(on); },
       async primary() {
-        const r = c.open(); if (!r) return null; c.lock(true); sfx('bet'); num.className = 'num'; const roll = D.roll(r.rnd), win = D.wins(roll, t, over), ms = c.auto ? 520 : 980; let on = true;
+        const r = await c.open(undefined, { t, over }); if (!r) return null; c.lock(true); sfx('bet'); num.className = 'num'; const roll = D.roll(r.rnd), win = D.wins(roll, t, over), ms = c.auto ? 520 : 980; let on = true;
         const spin = async () => { while (on && !c.dead && !calm()) { num.textContent = (Math.random() * 100).toFixed(2); await c.sleepRaw(48); } }; spin(); await V.roll(roll, ms); on = false;
         num.textContent = roll.toFixed(2); num.className = 'num ' + (win ? 'w' : 'l'); pin.hidden = false; pin.className = 'pinmark ' + (win ? 'w' : 'l'); pin.style.left = roll + '%'; V.done(win); c.trail(roll.toFixed(2), win && 'w'); const out = c.finish(r, win ? r.bet * D.mult(t, over) : 0, `Rolled ${roll.toFixed(2)}, needed ${over ? 'over' : 'under'} ${t}`); c.lock(false); return out;
       },

@@ -77,6 +77,10 @@ class Sparks extends T.Points {
   }
 }
 
+// ---- quality: starts sharp, and steps down by itself on a phone that can't keep up ----
+export const quality = { level: 0, steps: [2, 1.6, 1.25, 1], fps: 0, avg: 16, n: 0, auto: true, get dpr() { return Math.min(devicePixelRatio || 1, this.steps[this.level]); },
+  watch(ms, busy) { if (ms > 250) return false; this.avg += (ms - this.avg) * .06; this.fps = 1000 / this.avg; if (!this.auto || !busy) { this.n = 0; return false; } this.n = this.avg > 25 ? this.n + 1 : Math.max(0, this.n - 2); if (this.n > 40 && this.level < this.steps.length - 1) { this.level++; this.n = 0; this.avg = 16; return true; } return false; } };
+
 // ---- stage ----
 export class Stage {
   /** host fills with the picture; view is the empty box inside it that the 3D scene must fit. */
@@ -97,7 +101,7 @@ export class Stage {
   box(w, h, d = 0, y = 0) { const o = []; for (const a of [-w / 2, w / 2]) for (const b of [y - h / 2, y + h / 2]) for (const c of [-d / 2, d / 2]) o.push([a, b, c]); return o; }
   size() {
     if (this.dead || !this.ok) return; const a = this.host.getBoundingClientRect(), b = this.view.getBoundingClientRect(); if (!a.width || !a.height) return; this.w = a.width; this.h = a.height; this.reg = { x: b.left - a.left, y: b.top - a.top, w: Math.max(20, b.width), h: Math.max(20, b.height) };
-    const dpr = Math.min(devicePixelRatio || 1, 2); if (this.cw !== this.w || this.ch !== this.h || this.dpr !== dpr) { this.cw = this.w; this.ch = this.h; this.dpr = dpr; R.setPixelRatio(dpr); R.setSize(this.w, this.h, false); } this.cam.aspect = this.w / this.h; this.aim(); this.draw();
+    const dpr = quality.dpr; if (this.cw !== this.w || this.ch !== this.h || this.dpr !== dpr) { this.cw = this.w; this.ch = this.h; this.dpr = dpr; R.setPixelRatio(dpr); R.setSize(this.w, this.h, false); } this.cam.aspect = this.w / this.h; this.aim(); this.draw();
   }
   solve(points, dir, pad) {
     const at = V3(); points.forEach(p => at.add(p)); at.divideScalar(points.length); const c = this.cam; c.position.copy(at).add(dir); c.up.set(0, 1, 0); if (Math.abs(dir.y) > .995) c.up.set(0, 0, -1); c.lookAt(at); c.updateMatrixWorld(); const q = c.quaternion.clone().invert(), L = points.map(p => p.clone().sub(at).applyQuaternion(q)), k = this.h / 2 / Math.tan(c.fov * Math.PI / 360), W = this.reg.w * (1 - pad), H = this.reg.h * (1 - pad); let lo = .5, hi = 160, box;
@@ -132,7 +136,7 @@ export class Stage {
   wake() { if (!this.live && !this.dead && this.ok) { this.live = true; this.last = performance.now(); this.raf = requestAnimationFrame(n => this.loop(n)); } }
   loop(now) {
     if (this.dead) return; if (!this.seen && !this.jobs.size) { this.live = false; return; } this.raf = requestAnimationFrame(n => this.loop(n)); this.calmFor = this.jobs.size || this.fx.l.length ? 0 : (this.calmFor || 0) + 1; if (this.calmFor > 240 && this.calmFor & 1) return; // half rate while nothing is happening, to save battery
-    const dt = Math.min(.05, (now - this.last) / 1000), real = Math.min(400, now - this.last); this.last = now; this.time += dt;
+    const dt = Math.min(.05, (now - this.last) / 1000), real = Math.min(400, now - this.last); if (quality.watch(now - this.last, this.calmFor < 200)) { if (quality.level === 2) { this.key.shadow.mapSize.set(768, 768); this.key.shadow.map?.dispose(); this.key.shadow.map = null; } this.size(); } this.last = now; this.time += dt;
     for (const j of [...this.jobs]) { j.t += real; const t = Math.min(1, j.t / j.ms); j.f(j.e(t)); if (t >= 1) { this.jobs.delete(j); j.done(); } }
     for (const f of [...this.ticks]) f(dt, this.time); this.fx.step(dt, this.h * this.dpr / Math.tan(this.cam.fov * Math.PI / 360) / 2);
     const k = this.kick; if (k > .002) { this.kick *= Math.exp(-7 * dt); this.cam.position.add(V3(rand(-k, k), rand(-k, k), 0).applyQuaternion(this.cam.quaternion)); this.cam.updateMatrixWorld(); this.draw(); if (this.pose && !this.free) this.cam.position.copy(this.pose.pos); } else this.draw(); if (this.follow) this.pin();

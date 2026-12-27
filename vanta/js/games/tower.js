@@ -1,5 +1,5 @@
 import { TOWER, FLOORS, towerChance, climb, sample } from '../engine.js';
-import { h, seg, times, money, figures } from '../ui.js';
+import { h, seg, times, amt, figures } from '../ui.js';
 import { sfx } from '../sound.js';
 import { board } from './board.js';
 const NAMES = [['easy', 'Easy'], ['medium', 'Med'], ['hard', 'Hard'], ['expert', 'Expert'], ['master', 'Master']], plan = (r, d) => Array.from({ length: FLOORS }, () => new Set(sample(r, TOWER[d].tiles, TOWER[d].bombs)));
@@ -18,7 +18,7 @@ export default {
       tags = Array.from({ length: FLOORS }, (_, f) => { const e = h('span.floor', times(mult(f + 1))), q = B.cells[at(f, 0)]; B.S.label(e, c.V.V3(-W / 2 - .42, q.y, 0), { right: true }); return e; }); info();
     }
     const lv = seg(NAMES, d, v => { if (R) return; d = v; build(); }), rand = h('button.btn', { type: 'button', disabled: true, onclick: () => R && step(Math.random() * TOWER[d].tiles | 0) }, 'Pick a random tile'), name = (f, k, x) => B.pads[at(f, k)].setAttribute('aria-label', `Floor ${f + 1}, tile ${k + 1}, ${x}`);
-    const label = () => floor ? c.main('Cash out ' + money(Math.round(R.bet * mult(floor) * 100) / 100), { cash: true }) : c.main('Pick a tile', { disabled: true });
+    const label = () => floor ? c.main('Cash out ' + amt(Math.round(R.bet * mult(floor) * 100) / 100), { cash: true }) : c.main('Pick a tile', { disabled: true });
     function end(pay, hit) { const r = R; R = null; rand.disabled = true; bombs.forEach((s, f) => { for (let k = 0; k < TOWER[d].tiles; k++) { const q = B.cells[at(f, k)]; B.pads[at(f, k)].disabled = true; if (!q.item && !(hit && f === floor && s.has(k) && q.busy)) { const x = s.has(k) ? 'mine' : 'gem'; name(f, k, x); q.show(x, { dim: true, wait: (hit ? 240 : 40) + f * 34 }); } } }); B.T.edge(pay && floor ? '#1fe08a' : '#ff2b47'); c.trail(pay ? times(pay / r.bet) : 'Mine', pay && 'w'); c.finish(r, pay, pay ? floor ? `Climbed ${floor} floor${floor > 1 ? 's' : ''} (${d})` : 'Left before picking, bet returned' : `Hit a mine on floor ${floor + 1} (${d})`, { mute: hit }); c.lock(false); c.main('Bet'); set(times(pay ? mult(floor) : 0)); tags.forEach(e => e.classList.remove('on')); }
     function step(k) { if (!R) return; const q = B.cells[at(floor, k)]; if (bombs[floor].has(k)) { name(floor, k, 'mine'); q.show('mine', { hot: true, size: 1.1 }); B.T.boom(q); sfx('boom'); return end(0, true); } name(floor, k, 'gem'); q.show('gem'); floor++; sfx('gem', floor * 2); info(); if (floor === FLOORS) return end(R.bet * mult(floor)); label(); }
     const cash = () => end(floor ? R.bet * mult(floor) : R.bet); build(); c.main('Bet');

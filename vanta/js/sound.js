@@ -1,6 +1,7 @@
 /* Sound. The files in sfx/ were synthesised for Vanta by layering tones, noise and a small room, so nothing is sampled from anyone. */
 import { store } from './store.js';
 const FILES = ['tap', 'notch', 'bet', 'chip', 'chip2', 'card', 'card2', 'flip', 'sweep', 'dice', 'coin', 'coinland', 'peg', 'land', 'ball', 'tick', 'gem', 'win', 'big', 'lose', 'push', 'bust', 'cash', 'boom', 'zap', 'dash', 'launch', 'rise', 'rankup'], LOOPS = ['rocket', 'roll'];
+export const SOUND_NAMES = [...FILES.map(n => [n, 'mp3']), ...LOOPS.map(n => [n, 'wav'])];
 const raw = new Map(), ready = new Map(), playing = new Set(), last = {}; let ac, bus;
 const pull = n => { if (!raw.has(n)) raw.set(n, fetch(`sfx/${n}.${LOOPS.includes(n) ? 'wav' : 'mp3'}`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).catch(() => { raw.delete(n); return null; })); return raw.get(n); };
 async function load(n) { const b = await pull(n); if (!b || ready.has(n)) return ready.get(n); const a = await ac.decodeAudioData(b.slice(0)); ready.set(n, a); return a; }

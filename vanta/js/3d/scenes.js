@@ -166,3 +166,11 @@ export function table(S, sfx, o = {}) {
 }
 /** Where card i of n sits in a fanned hand. */
 export const fan = (i, n, x, z, s = 1, step = .46) => ({ x: x + (i - (n - 1) / 2) * step * s, y: .012 + i * .02 * s, z: z + i * .012, s, r: 0 });
+
+// ---------------------------------------------------------------- The lobby's hero: the V, with the games in orbit round it
+export function hero(S, host) {
+  const v = mesh(slab(V_MARK.map(([x, y]) => [x * 2.5, y * 3.0]), .8, .12, 6), mat('#ff1f43', { roughness: .1, metalness: .25, clearcoat: 1, emissive: '#7a0016', emissiveIntensity: .45 }), { at: [0, .35, 0] }), base = plinth(1.5, -1.62, '#ff2b57', '#14060c'), halo = glow('#ff2b57', 9, .3), all = S.add(new T.Group()); halo.position.set(0, .3, -1.6); all.add(v, base, halo);
+  const a = M.die('#fbfbff', '#ff1f3d'), b = M.gem(), r = M.rocket(), c = M.coin(), g = M.gem('#25b8ff', '#003a8a'), m = M.mine(), k = M.chip(100), d = M.chip(5000), orbit = [[a, .62], [b, .44], [r, .27], [c, .42], [g, .3], [m, .46], [k, 1.05], [d, .95]].map(([o, s], i, l) => { o.scale.setScalar(s); all.add(o); return { o, p: i / l.length * TAU, y: [.9, -.35, 1.25, .1, 1.45, -.5, .7, 1.05][i], w: rand(.3, .8), r: 2.05 + (i % 2) * .28 }; }); r.fire(.7);
+  let mx = 0, my = 0, tx = 0, ty = 0; const move = e => { const q = host.getBoundingClientRect(); tx = clamp((e.clientX - q.left) / q.width * 2 - 1, -1, 1); ty = clamp((e.clientY - q.top) / q.height * 2 - 1, -1, 1); }; host.addEventListener('pointermove', move, { passive: true }); S.frame([[-2.6, -2.5, 0], [2.6, -2.5, 0], [-2.6, 2.15, 0], [2.6, 2.15, 0]], [0, .1, 1]);
+  const pose = t => { mx += (tx - mx) * .05; my += (ty - my) * .05; all.rotation.y = mx * .32; all.rotation.x = my * .1; v.rotation.y = Math.sin(t * .55) * .42; v.position.y = .35 + Math.sin(t * 1.1) * .06; r.fire(.7, t); orbit.forEach(q => { const n = q.p + t * .24; q.o.position.set(Math.sin(n) * q.r, q.y + Math.sin(t * .9 + q.p * 3) * .12, Math.cos(n) * q.r * .72); q.o.rotation.x = t * q.w; q.o.rotation.y = t * q.w * .8 + q.p; if (q.o === r) q.o.rotation.set(0, t * .8, -.5); }); }; pose(1.2); S.on((dt, t) => { if (!calm()) pose(t + 1.2); if (!calm() && Math.random() < .12) S.fx.add({ x: rand(-2, 2), y: -1.4, z: rand(-1, 1), vx: 0, vy: rand(.3, .9), vz: 0, g: 0, drag: .1, s: rand(.05, .12), t: 0, l: 3, c: new T.Color('#ff5a7a'), a: .8, grow: 0 }); });
+}

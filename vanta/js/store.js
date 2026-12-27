@@ -1,10 +1,12 @@
 import { randomSeed, sha256hex, stream } from './engine.js';
-const KEY = 'vanta-1', START = 10000, DAY = 864e5;
+import { COINS, START } from './coins.js';
+const KEY = 'vanta-1', DAY = 864e5;
 export const cents = x => Math.round((x + Number.EPSILON) * 100) / 100;
 const word = () => randomSeed().slice(0, 12);
-const fresh = () => ({ balance: START, wagered: 0, daily: 0, favs: [], rake: 0, rank: 0, tasks: { week: 0, done: {} }, server: randomSeed(), client: word(), nonce: 0, old: [], rounds: [], open: 0, set: { sound: true, fast: false, slim: false } });
+/** balance is the coin in play; purse holds the others, in demo dollars. */
+const fresh = () => ({ coin: 'usdt', purse: Object.fromEntries(COINS.map(c => [c.id, c.id === 'usdt' ? 0 : c.start])), balance: COINS.find(c => c.id === 'usdt').start, wagered: 0, daily: 0, favs: [], rake: 0, rank: 0, tasks: { week: 0, done: {} }, server: randomSeed(), client: word(), nonce: 0, old: [], rounds: [], open: 0, set: { sound: true, fast: false, slim: false, unit: 'usd' } });
 let s = fresh();
-try { const saved = JSON.parse(localStorage.getItem(KEY)); if (saved && saved.server) s = { ...s, ...saved, set: { ...s.set, ...saved.set } }; } catch { /* private mode: play on without saving */ }
+try { const saved = JSON.parse(localStorage.getItem(KEY)); if (saved && saved.server) s = { ...s, ...saved, purse: { ...Object.fromEntries(COINS.map(c => [c.id, 0])), ...saved.purse }, set: { ...s.set, ...saved.set } }; } catch { /* private mode: play on without saving */ }
 if (s.open) { s.balance = cents(s.balance + s.open); s.open = 0; } // page was closed mid-round: hand the stake back
 
 const subs = new Set();
@@ -25,12 +27,12 @@ export const store = {
     s.balance = cents(s.balance - bet); s.open = cents(s.open + bet);
     const nonce = ++s.nonce, server = s.server, client = s.client;
     const round = {
-      nonce, bet, rnd: stream(server, client, nonce), done: false,
+      nonce, bet, coin: s.coin, rnd: stream(server, client, nonce), done: false,
       raise(extra) { extra = cents(extra); if (extra > s.balance) return false; s.balance = cents(s.balance - extra); s.open = cents(s.open + extra); round.bet = cents(round.bet + extra); changed('balance'); return true; },
       settle(pay, note) {
         if (round.done) return null; round.done = true; pay = Number.isFinite(pay) && pay >= 0 ? cents(pay) : round.bet; // a broken result hands the stake back
         s.balance = cents(s.balance + pay); s.wagered = cents(s.wagered + round.bet); s.open = Math.max(0, cents(s.open - round.bet));
-        const rec = { id: `${sha256hex(server).slice(0, 6)}-${nonce}`, g: game, b: round.bet, p: pay, t: Date.now(), n: nonce, h: sha256hex(server), c: client, note };
+        const rec = { id: `${sha256hex(server).slice(0, 6)}-${nonce}`, g: game, b: round.bet, p: pay, t: Date.now(), n: nonce, h: sha256hex(server), c: client, k: round.coin, note };
         s.rounds.unshift(rec); s.rounds.length = Math.min(s.rounds.length, 300);
         session.rounds++; session.staked = cents(session.staked + round.bet); session.back = cents(session.back + pay);
         session.line.push(cents(session.back - session.staked)); if (session.line.length > 400) session.line.splice(1, 1);
@@ -46,7 +48,13 @@ export const store = {
   give(amount) { s.balance = cents(s.balance + amount); changed('balance'); },
   patch(part) { Object.assign(s, part); changed('rewards'); },
   fav(id) { s.favs = s.favs.includes(id) ? s.favs.filter(x => x !== id) : [...s.favs, id]; changed('fav'); },
-  refill() { s.balance = Math.max(s.balance, START); changed('balance'); },
+  total: () => cents(s.balance + s.open + Object.entries(s.purse).reduce((a, [k, v]) => a + (k === s.coin ? 0 : v), 0)),
+  held: id => id === s.coin ? s.balance : s.purse[id] || 0,
+  /** Tops the whole wallet back up to its starting value, in the coin in play. */
+  refill() { const n = cents(START - store.total()); if (n > 0) { s.balance = cents(s.balance + n); changed('balance'); } return Math.max(0, n); },
+  /** Switches the coin in play. Not while a bet is open. */
+  use(id) { if (s.open) return false; if (id !== s.coin && COINS.some(c => c.id === id)) { s.purse[s.coin] = s.balance; s.balance = s.purse[id] || 0; s.purse[id] = 0; s.coin = id; changed('coin'); } return true; },
+  swap(from, to, amount) { amount = cents(amount); if (s.open || from === to || !(amount > 0) || amount > store.held(from) || !COINS.some(c => c.id === to)) return false; const move = (id, v) => { if (id === s.coin) s.balance = cents(s.balance + v); else s.purse[id] = cents((s.purse[id] || 0) + v); }; move(from, -amount); move(to, amount); changed('coin'); return true; },
   rotate(client) {
     if (s.open) return false;
     s.old.unshift({ server: s.server, hash: sha256hex(s.server) }); s.old.length = Math.min(s.old.length, 30);

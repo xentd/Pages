@@ -15,7 +15,7 @@ export default {
     return {
       opts: [h('div.f', h('span', 'Payouts'), m), h('div.two', pick, clear)], lock: on => { m.lock(on); pick.disabled = clear.disabled = on; pads.forEach(b => { b.disabled = on; }); },
       async primary() {
-        if (!picks.size) { c.say('Pick at least one number first'); return null; } const r = c.open(); if (!r) return null; busy = true; reset(); paint(); c.lock(true); sfx('bet'); let hits = 0;
+        if (!picks.size) { c.say('Pick at least one number first'); return null; } const r = await c.open(undefined, { mode, picks: [...picks] }); if (!r) return null; busy = true; reset(); paint(); c.lock(true); sfx('bet'); let hits = 0;
         for (const n of sample(r.rnd, 40, 10)) { await c.sleep(150); if (picks.has(n)) { hits++; sfx('gem', hits); cells[n].show('gem', { got: true, size: 1.1 }); pads[n].classList.add('hit'); } else { sfx('ball', n); cells[n].set('miss'); cells[n].lift(-.12); pads[n].classList.add('miss'); } }
         const v = KENO[mode][picks.size][hits]; paint(hits); T.edge(v > 1 ? '#1fe08a' : '#ffa03a'); c.trail(`${hits}/${picks.size}`, v > 1 && 'w'); const out = c.finish(r, r.bet * v, `${hits} of ${picks.size} hit (${mode})`); busy = false; c.lock(false); return out;
       },

@@ -1,26 +1,36 @@
 import { store, session, cents } from './store.js';
 import * as E from './engine.js';
-import { $, h, fill, icon, money, times, val, dialog, field, seg, toggle, toast, chart } from './ui.js';
+import { $, h, fill, icon, money, usd, amt, coin, times, val, dialog, field, seg, toggle, toast, chart } from './ui.js';
+import { COINS, START, coinById, inCoin } from './coins.js';
 import { sfx } from './sound.js';
 import { GAMES, TABLES, byId } from './games/index.js';
 import { rank } from './vip.js';
 import { span } from './rewards.js';
 
-export function wallet() {
-  const s = store.state, t = rank(), left = store.dailyIn();
-  const d = dialog('Wallet', 'gift', [h('div.stats', h('div', h('small', 'Balance'), h('b', val(s.balance))), h('div', h('small', 'Total wagered'), h('b', val(s.wagered)))), h('p', 'Vanta runs on free credits. They have no cash value and can’t be bought, sold or withdrawn.'),
-    h('button.btn.red', { type: 'button', style: 'height:50px', disabled: left > 0, onclick: () => { const n = store.claimDaily(t.daily); if (n) { sfx('win'); toast(`${money(n)} credits added`); } d.close(); } }, left ? `Next daily credits in ${span(left)}` : `Claim ${money(t.daily)} daily credits`),
-    h('button.btn', { type: 'button', disabled: s.balance >= 10000, onclick: () => { store.refill(); toast('Balance topped up to 10,000'); d.close(); } }, s.balance >= 10000 ? 'Free top-up opens below 10,000 credits' : 'Top up to 10,000 for free')]);
+/** The demo wallet. It says so on every screen: these balances aren't money and can't leave the site. */
+export function wallet(start = 'coins') {
+  const box = h('div.stack'), row = c => h('button.wrow' + (c.id === store.state.coin ? '.on' : ''), { type: 'button', 'aria-pressed': String(c.id === store.state.coin), onclick: () => { if (!store.use(c.id)) return toast('Finish your open bet first'); sfx('chip'); show('coins'); } }, coin(c.id), h('span', h('b', c.sym), h('small', c.name)), h('span.r', h('b', inCoin(store.held(c.id), c.id)), h('small', usd(store.held(c.id)))));
+  const views = {
+    coins() { const left = store.dailyIn(), daily = rank().daily, total = store.total(), short = Math.max(0, cents(START - total)); return [
+      h('div.wtotal', h('span.demo', 'Demo balance'), h('b', usd(total)), h('small', `${inCoin(total, 'btc')} BTC at demo rates`)), h('div.wlist', { role: 'group', 'aria-label': 'Coin in play' }, COINS.map(row)),
+      h('div.two', h('button.btn.red.tall', { type: 'button', disabled: left > 0, onclick: () => { const n = store.claimDaily(daily); if (n) { sfx('win'); toast(`${usd(n)} in demo coins added`); } show('coins'); } }, left ? `Next drop in ${span(left)}` : `Claim ${usd(daily)}`), h('button.btn.tall', { type: 'button', disabled: !short, onclick: () => { toast(`${usd(store.refill())} in demo coins added`); show('coins'); } }, short ? 'Free top-up' : 'Wallet is full')),
+      toggle('Show amounts in coins', store.state.set.unit === 'coin', v => { store.set('unit', v ? 'coin' : 'usd'); show('coins'); }), h('p.mute', 'Demo coins are for playing here only. They have no real value and can’t be bought, deposited or withdrawn. Rates are a fixed snapshot from 27 December 2026.')]; },
+    swap() {
+      let from = store.state.coin, to = from === 'btc' ? 'eth' : 'btc'; const pick = (v, f) => h('select.in', { onchange: e => { f(e.target.value); paint(); } }, COINS.map(c => h('option', { value: c.id, selected: c.id === v }, `${c.sym} (${usd(store.held(c.id))})`))), amount = h('input.in', { type: 'number', inputmode: 'decimal', min: .01, step: 'any', placeholder: '0.00', oninput: () => paint() }), get = h('div.wget'), go = h('button.btn.red.tall', { type: 'button', onclick: () => { if (store.swap(from, to, +amount.value)) { sfx('cash'); toast(`Swapped ${usd(+amount.value)} of ${coinById[from].sym} into ${coinById[to].sym}`); show('coins'); } else toast(store.state.open ? 'Finish your open bet first' : 'You don’t have that much to swap'); } }, 'Swap');
+      const paint = () => { const v = +amount.value || 0; fill(get, coin(to), h('b', inCoin(v, to)), coinById[to].sym); go.disabled = !(v > 0) || from === to || v > store.held(from); }; paint(); return [h('div.two', field('From', pick(from, v => { from = v; })), field('To', pick(to, v => { to = v; }))), field('Amount in demo dollars', amount, h('button.link', { type: 'button', onclick: () => { amount.value = store.held(from); paint(); } }, 'All of it')), h('div.f', h('span', 'You get'), get), go, h('p.mute', 'Swaps are free and use the demo rates.')];
+    },
+  };
+  const tabs = seg([['coins', 'Balances'], ['swap', 'Swap']], start, v => show(v)), show = v => { tabs.pick(v); fill(box, views[v]()); }; show(start); return dialog('Demo wallet', 'coinflip', [tabs, box]);
 }
 export function stats(float) {
-  const make = () => { const net = cents(session.back - session.staked), b = (k, v, c = '') => h('div', h('small', k), h('b' + c, v)); return [chart(session.line), h('div.stats', b('Profit', (net > 0 ? '+' : net < 0 ? '−' : '') + money(Math.abs(net)), net > 0 ? '.up' : ''), b('Wagered', money(session.staked)), b('Rounds', money(session.rounds)), b('Time', `${Math.floor((Date.now() - session.since) / 6e4)} min`))]; };
+  const make = () => { const net = cents(session.back - session.staked), b = (k, v, c = '') => h('div', h('small', k), h('b' + c, v)); return [chart(session.line), h('div.stats', b('Profit', (net > 0 ? '+' : net < 0 ? '−' : '') + usd(Math.abs(net)), net > 0 ? '.up' : ''), b('Wagered', usd(session.staked)), b('Rounds', money(session.rounds)), b('Time', `${Math.floor((Date.now() - session.since) / 6e4)} min`))]; };
   if (!float) return dialog('Session stats', 'chart', make());
   const old = $('.float'); if (old) return old.shut(); const body = h('div', { style: 'display:grid;gap:10px' }, make()), off = store.on(k => { if (k === 'round') fill(body, make()); });
   const f = h('section.float', { 'aria-label': 'Live stats' }, h('header', 'Live stats', h('button.ib', { type: 'button', 'aria-label': 'Close', onclick: () => f.shut() }, icon('close'))), body); f.shut = () => { off(); f.remove(); }; (document.fullscreenElement || document.body).append(f);
 }
 export function settings(onSlim) {
   const s = store.state.set; let sure = false;
-  const d = dialog('Settings', 'gear', [h('div', toggle('Sound', s.sound, v => { store.set('sound', v); sfx('tap'); }), toggle('Fast play', s.fast, v => store.set('fast', v))), h('button.btn', { type: 'button', onclick: e => { if (!sure) { sure = true; e.currentTarget.textContent = 'This clears your credits and bets. Press again to confirm'; return; } store.wipe(); d.close(); toast('Started over with 10,000 credits'); } }, 'Start over')]);
+  const d = dialog('Settings', 'gear', [h('div', toggle('Sound', s.sound, v => { store.set('sound', v); sfx('tap'); }), toggle('Fast play', s.fast, v => store.set('fast', v)), toggle('Show amounts in coins', s.unit === 'coin', v => store.set('unit', v ? 'coin' : 'usd'))), h('a.btn', { href: '#/lab', onclick: () => d.close() }, icon('flask'), 'Open the test lab'), h('button.btn', { type: 'button', onclick: e => { if (!sure) { sure = true; e.currentTarget.textContent = 'This clears your wallet and bets. Press again to confirm'; return; } store.wipe(); d.close(); toast(`Started over with ${usd(START)}`); } }, 'Start over')]);
 }
 export function hotkeys(extra = {}) { const k = [['Space', 'Bet, roll, drop or cash out'], ['Q', 'Halve the bet'], ['W', 'Double the bet'], ...Object.entries(extra).map(([a, [t]]) => [a.toUpperCase(), t])]; dialog('Hotkeys', 'keys', h('div.keys', k.map(([a, b]) => [h('kbd', a), h('span', b)]))); }
 
@@ -41,11 +51,11 @@ export function fairness(start = 'seeds', pre = {}) {
 /** Quick search: Ctrl K, / or the Search buttons. */
 export function search() {
   const q = h('input', { type: 'search', placeholder: 'Search games', 'aria-label': 'Search games', autocomplete: 'off' }), out = h('div.found'), go = id => { d.close(); location.hash = '#/' + id; };
-  const all = [...GAMES.map(g => ({ name: g.name, sub: 'RTP ' + g.rtp, img: g.id, to: g.id })), ...TABLES.map(t => ({ name: t.name, sub: `${money(t.min)} to ${money(t.max)}`, img: 't-' + t.id, to: `${t.game}/${t.id}` })), { name: 'Rewards and ranks', sub: 'Daily credits, rakeback, challenges', ic: 'gift', to: 'rewards' }];
-  const paint = () => { const k = q.value.trim().toLowerCase(), l = all.filter(x => x.name.toLowerCase().includes(k)); fill(out, l.length ? l.map(x => h('button', { type: 'button', onclick: () => go(x.to) }, x.ic ? icon(x.ic) : h('img', { src: `img/${x.img}.webp`, alt: '' }), h('span', h('b', x.name), h('small', x.sub)))) : h('p.mute', `Nothing matches “${q.value.trim()}”.`)); };
+  const all = [...GAMES.map(g => ({ name: g.name, sub: `${g.rtp} return`, img: g.id, bk: g.id, to: g.id })), ...TABLES.map(t => ({ name: t.name, sub: `${usd(t.min)} to ${usd(t.max)}`, img: t.game, bk: t.look, to: `${t.game}/${t.id}` })), { name: 'Rewards and ranks', sub: 'Daily drop, rakeback, challenges', ic: 'gift', to: 'rewards' }, { name: 'Test lab', sub: 'Check odds, sounds and speed', ic: 'flask', to: 'lab' }];
+  const paint = () => { const k = q.value.trim().toLowerCase(), l = all.filter(x => x.name.toLowerCase().includes(k)); fill(out, l.length ? l.map(x => h('button', { type: 'button', onclick: () => go(x.to) }, x.ic ? h('span.gi', icon(x.ic)) : h('span.mini', h('img.bk', { src: `img/k-${x.bk}.webp`, alt: '' }), h('img.ob', { src: `img/s-${x.img}.webp`, alt: '' })), h('span', h('b', x.name), h('small', x.sub)))) : h('p.mute', `Nothing matches “${q.value.trim()}”.`)); };
   const d = dialog('Search', 'search', [h('div.search.lone', icon('search'), q), out, h('button.btn', { type: 'button', onclick: () => go(GAMES[Math.random() * GAMES.length | 0].id) }, icon('shuffle'), 'Random game')], true); q.addEventListener('input', paint); q.addEventListener('keydown', e => { if (e.key === 'Enter') $('button', out)?.click(); }); paint(); q.focus();
 }
 export function betInfo(r) {
-  const g = byId[r.g], s = store.seedFor(r.h), d = dialog(`${g.name} bet`, g.id, [h('p', r.note + '.'), h('div.stats', h('div', h('small', 'Bet'), h('b', val(r.b))), h('div', h('small', 'Multiplier'), h('b', times(r.p / r.b))), h('div', h('small', 'Payout'), h('b' + (r.p > r.b ? '.up' : ''), val(r.p)))), h('div.f', h('span', 'Server seed hash'), h('code.code', r.h)), h('div.two', h('div.f', h('span', 'Client seed'), h('code.code', r.c)), h('div.f', h('span', 'Bet number'), h('code.code', r.n))),
+  const g = byId[r.g], s = store.seedFor(r.h), d = dialog(`${g.name} bet`, g.id, [h('p', r.note + '.'), h('div.stats', h('div', h('small', 'Bet'), h('b', val(r.b, r.k))), h('div', h('small', 'Multiplier'), h('b', times(r.p / r.b))), h('div', h('small', 'Payout'), h('b' + (r.p > r.b ? '.up' : ''), val(r.p, r.k)))), h('div.f', h('span', 'Server seed hash'), h('code.code', r.h)), h('div.two', h('div.f', h('span', 'Client seed'), h('code.code', r.c)), h('div.f', h('span', 'Bet number'), h('code.code', r.n))),
     s ? h('button.btn.red', { type: 'button', onclick: () => { d.close(); fairness('verify', { s, c: r.c, n: r.n, g: r.g }); } }, 'Verify this bet') : h('p.mute', 'Rotate your seeds in Provably fair to reveal the server seed and verify this bet.')]);
 }

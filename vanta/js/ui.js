@@ -1,4 +1,6 @@
 import { icon } from './icons.js';
+import { store } from './store.js';
+import { inCoin } from './coins.js';
 export { icon };
 export const $ = (q, r = document) => r.querySelector(q);
 
@@ -21,13 +23,21 @@ export const money = x => Number.isInteger(x) ? nf0.format(x) : nf2.format(x);
 export const short = x => x >= 1e6 ? +(x / 1e6).toFixed(1) + 'M' : x >= 1e3 ? +(x / 1e3).toFixed(1) + 'K' : String(+x.toFixed(2));
 export const times = x => (x >= 1000 ? nf0.format(Math.round(x * 100) / 100) : x.toFixed(2)) + '×';
 export const calm = () => matchMedia('(prefers-reduced-motion:reduce)').matches;
-export const coin = () => h('img.coin', { src: 'img/coin.webp', alt: '' });
-export const val = x => h('span.val', coin(), money(x));
+export const usd = x => '$' + money(x);
+/** The coin in play, or the one a past bet used. */
+export const coin = (id = store.state.coin) => h('img.coin', { src: `img/c-${id}.webp`, alt: '' });
+/** An amount the way the player chose to see it: demo dollars, or the coin itself. */
+export const amt = (x, id = store.state.coin) => store.state.set.unit === 'coin' ? inCoin(x, id) : usd(x);
+export const val = (x, id) => h('span.val', coin(id), amt(x, id));
 
 export function toast(text) { const t = h('div.toast', text); $('#toasts').append(t); while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove(); setTimeout(() => t.remove(), 3400); }
+/** A pop-up on big screens, a sheet that slides up and can be swiped away on phones. */
 export function dialog(title, ic, body, wide) {
-  const d = h('dialog' + (wide ? '.wide' : ''), { 'aria-label': title }, h('div.dh', icon(ic), h('h2', title), h('button.ib', { type: 'button', 'aria-label': 'Close', onclick: () => d.close() }, icon('close'))), h('div.db', body));
-  d.addEventListener('click', e => { if (e.target === d) d.close(); }); d.addEventListener('close', () => d.remove());
+  const head = h('div.dh', icon(ic), h('h2', title), h('button.ib', { type: 'button', 'aria-label': 'Close', onclick: () => shut() }, icon('close'))), d = h('dialog' + (wide ? '.wide' : ''), { 'aria-label': title }, h('i.grab'), head, h('div.db', body)), sheet = () => matchMedia('(max-width:640px)').matches; let leaving = false;
+  const shut = () => { if (leaving) return; if (!sheet() || calm()) return d.close(); leaving = true; d.classList.add('bye'); setTimeout(() => d.close(), 210); }; d.shut = shut;
+  let y0 = null, dy = 0, t0 = 0; const down = e => { if (!sheet() || e.target.closest('button')) return; y0 = e.clientY; dy = 0; t0 = e.timeStamp; d.setPointerCapture?.(e.pointerId); d.style.transition = 'none'; }, move = e => { if (y0 == null) return; dy = Math.max(0, e.clientY - y0); d.style.translate = `0 ${dy}px`; }, up = e => { if (y0 == null) return; y0 = null; d.style.transition = ''; if (dy > 110 || dy / Math.max(1, e.timeStamp - t0) > .6) return shut(); d.style.translate = ''; };
+  for (const el of [head, d.firstChild]) el.addEventListener('pointerdown', down); d.addEventListener('pointermove', move); d.addEventListener('pointerup', up); d.addEventListener('pointercancel', up);
+  d.addEventListener('click', e => { if (e.target === d) shut(); }); d.addEventListener('cancel', e => { e.preventDefault(); shut(); }); d.addEventListener('close', () => d.remove());
   (document.fullscreenElement || document.body).append(d); d.showModal(); return d;
 }
 export const field = (label, control, side) => h('label.f', h('span', label, side), control);

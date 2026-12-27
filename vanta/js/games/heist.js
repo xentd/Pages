@@ -1,5 +1,5 @@
 import { HEIST, climb } from '../engine.js';
-import { h, seg, times, money, figures } from '../ui.js';
+import { h, seg, times, amt, figures } from '../ui.js';
 import { sfx } from '../sound.js';
 const safe = (r, d) => { const { p, gates } = HEIST[d]; for (let i = 0; i < gates; i++) if (r() >= p) return i; return gates; };
 export default {
@@ -10,7 +10,7 @@ export default {
     let d = 'medium', R = null, limit = 0, at = 0, busy = false; const S = c.view({ shadow: 7 }), V = c.V.scenes.heist(S, sfx), [trio, set] = figures('Payout now', 'Next gate', 'Safe chance'), mult = n => climb(HEIST[d].p, n); c.scene.append(h('div.lay', S.el, trio));
     const info = v => { set(v ?? times(mult(at)), at < HEIST[d].gates ? times(mult(at + 1)) : 'Vault', Math.round(HEIST[d].p * 100) + '%'); V.mark(R && !busy ? at : -1); }, build = () => { at = 0; V.build(Array.from({ length: HEIST[d].gates }, (_, i) => times(mult(i + 1)))); info(); };
     const lv = seg([['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard'], ['expert', 'Expert']], d, v => { if (R) return; d = v; build(); });
-    const buttons = () => { if (!R) return c.main('Bet'); c.moves([h('button.btn.red.full', { type: 'button', disabled: busy, onclick: () => go() }, 'Run the next gate'), h('button.btn.cash.full', { type: 'button', disabled: busy || !at, onclick: () => cash() }, at ? 'Cash out ' + money(Math.round(R.bet * mult(at) * 100) / 100) : 'Cash out')]); };
+    const buttons = () => { if (!R) return c.main('Bet'); c.moves([h('button.btn.red.full', { type: 'button', disabled: busy, onclick: () => go() }, 'Run the next gate'), h('button.btn.cash.full', { type: 'button', disabled: busy || !at, onclick: () => cash() }, at ? 'Cash out ' + amt(Math.round(R.bet * mult(at) * 100) / 100) : 'Cash out')]); };
     function end(pay) { const r = R; R = null; busy = false; c.trail(pay ? times(pay / r.bet) : 'Caught', pay && 'w'); c.finish(r, pay, pay ? at ? `Got past ${at} gate${at > 1 ? 's' : ''} (${d})` : 'Left before running, bet returned' : `Caught at gate ${at} (${d})`, { mute: !pay }); c.lock(false); buttons(); if (!c.dead) info(pay ? null : times(0)); }
     const cash = () => { if (R && !busy) { if (at) sfx('cash'); end(at ? R.bet * mult(at) : R.bet); } };
     async function go() { if (!R || busy) return; busy = true; buttons(); const ok = at < limit, last = at + 1 === HEIST[d].gates; V.mark(-1); at++; await V.go(ok, last); if (!R) return; if (!ok) return end(0); sfx('gem', at); busy = false; if (last || c.dead) return end(R.bet * mult(at)); info(); buttons(); }

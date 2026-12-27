@@ -1,7 +1,7 @@
 import { bjValue } from '../engine.js';
 import { Round, advise } from '../blackjack.js';
 import { store } from '../store.js';
-import { h, money, cardText, cardName, toggle } from '../ui.js';
+import { h, amt, cardText, cardName, toggle } from '../ui.js';
 import { sfx } from '../sound.js';
 const FELT = { noir: '#23222e', emerald: '#0a7048', ruby: '#8f1029', sapphire: '#143a9e' }, WORD = { blackjack: 'Blackjack', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' };
 export default {
@@ -41,7 +41,7 @@ export default {
     async function act(what) { if (!R || busy || !g.can(what)) return; const cost = g.cost(what); if (cost && !R.raise(cost)) return c.broke(); busy = true; if (cost) sfx('chip'); buttons(); await play(g.move(what)); if (!R) return; busy = false; if (c.dead) { g.finish(); return settle(); } if (g.phase === 'over') return settle(); tags(); buttons(); }
     function buttons() {
       const off = busy, best = hint && !busy && g ? advise(g) : null, b = (what, text) => h('button.btn' + (best === what ? '.best' : ''), { type: 'button', disabled: off || !g.can(what) || g.cost(what) > store.state.balance, onclick: () => act(what) }, text);
-      if (!busy && g.phase === 'insure') return c.moves([b('insure', `Insure for ${money(g.cost('insure'))}`), b('decline', 'No insurance')]); if (g.phase === 'over') return c.moves(['Hit', 'Stand', 'Double', 'Split'].map(t => h('button.btn', { type: 'button', disabled: true }, t))); c.moves([b('hit', 'Hit'), b('stand', 'Stand'), b('double', 'Double'), b('split', 'Split')]);
+      if (!busy && g.phase === 'insure') return c.moves([b('insure', `Insure for ${amt(g.cost('insure'))}`), b('decline', 'No insurance')]); if (g.phase === 'over') return c.moves(['Hit', 'Stand', 'Double', 'Split'].map(t => h('button.btn', { type: 'button', disabled: true }, t))); c.moves([b('hit', 'Hit'), b('stand', 'Stand'), b('double', 'Double'), b('split', 'Split')]);
     }
     c.main('Bet'); const tip = toggle('Show best move', hint, v => { hint = v; if (R && !busy) buttons(); }), key = w => () => act(w);
     return {

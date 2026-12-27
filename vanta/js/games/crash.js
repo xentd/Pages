@@ -1,5 +1,5 @@
 import { curvePoint } from '../engine.js';
-import { h, field, times, money } from '../ui.js';
+import { h, field, times, amt } from '../ui.js';
 import { sfx, loop } from '../sound.js';
 const SPEED = .15, at = t => Math.exp(SPEED * t);
 export default {
@@ -16,7 +16,7 @@ export default {
       async primary() {
         if (cash) return cash(); const r = c.open(); if (!r) return null; c.lock(true); sfx('bet'); sfx('launch'); engine = loop('rocket');
         const point = curvePoint(r.rnd), me = L = { t0: performance.now(), pace: c.fast ? 2.5 : 1, point }, now = () => Math.floor(Math.min(1e6, at((performance.now() - me.t0) / 1000 * me.pace)) * 100) / 100;
-        const got = await new Promise(done => { const stop = v => { clearInterval(iv); cash = null; done(v); }; cash = () => { const m = now(); stop(m < point ? m : 0); }; const iv = setInterval(() => { const m = now(); if (auto && auto <= point && m >= auto) stop(auto); else if (m >= point) stop(0); else c.main('Cash out ' + money(Math.floor(r.bet * m * 100) / 100), { cash: true }); }, 33); });
+        const got = await new Promise(done => { const stop = v => { clearInterval(iv); cash = null; done(v); }; cash = () => { const m = now(); stop(m < point ? m : 0); }; const iv = setInterval(() => { const m = now(); if (auto && auto <= point && m >= auto) stop(auto); else if (m >= point) stop(0); else c.main('Cash out ' + amt(Math.floor(r.bet * m * 100) / 100), { cash: true }); }, 33); });
         engine.stop(); engine = null; me.end = Math.log(got || point) / SPEED; if (got) { me.out = true; say(got, 'w', `Cashed out. It crashed at ${times(point)}`); sfx('cash'); } else { me.bust = true; say(point, 'l', 'Crashed'); } if (!c.dead) draw(); if (!got) { V.boom(); sfx('boom'); }
         c.trail(times(point), got && 'w'); const out = c.finish(r, r.bet * got, got ? `Cashed out at ${times(got)}, crashed at ${times(point)}` : `Crashed at ${times(point)}`, { mute: !got }); me.still = true; if (!got) c.main('Crashed', { disabled: true }); await c.sleepRaw(got ? 250 : 800); // a late cash-out tap must not start a new bet
         c.lock(false); c.main('Bet'); return out;
