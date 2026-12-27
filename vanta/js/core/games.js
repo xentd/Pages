@@ -1,0 +1,431 @@
+/* The rules of all fifteen games, with no page code and no clock of their own.
+
+   A round is fixed by (server seed, client seed, round number, choices, stake, moves). Replaying those always gives the
+   same cards, tiles and payout, so the server, the browser and the fairness checker all run this one file.
+   Money is whole cents. Payouts are always rounded down, so tiny bets can't be rounded into a profit. */
+import * as E from './engine.js';
+import { Round as BlackjackRound } from './blackjack.js';
+
+export const MAX_STAKE = 1e8; // $1,000,000 in cents
+export const MAX_MULTIPLIER = 1e6;
+const SCALE = 10000;
+
+export class RuleError extends Error {}
+const refuse = text => {
+  throw new RuleError(text);
+};
+const whole = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
+const twoPlaces = v => typeof v === 'number' && Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
+const oneOf = (v, list, what) => (list.includes(v) ? v : refuse(`Choose a valid ${what}`));
+const x = v => v.toFixed(2) + '×';
+
+/** Exact payout in cents. The multiplier keeps four decimals, and the sum is done in whole numbers. */
+export const payout = (stake, multiplier) =>
+  Number((BigInt(stake) * BigInt(Math.floor(multiplier * SCALE + 1e-6))) / BigInt(SCALE));
+
+/** A game that is over as soon as it starts. */
+const instant = play => (params, stake, rnd) => {
+  const { pay, note, out } = play(params, stake, rnd);
+  return {
+    over: true,
+    pay,
+    note,
+    staked: stake,
+    view: () => out,
+    moves: () => [],
+    cost: () => 0,
+    move: () => refuse('This round is over'),
+  };
+};
+
+/** A game played one move at a time. `make` returns { act(move), view(over), options() }. */
+const stepped = make => (params, stake, rnd) => {
+  const round = {
+    over: false,
+    pay: 0,
+    note: '',
+    staked: stake,
+    end(pay, note) {
+      Object.assign(round, { over: true, pay, note });
+    },
+  };
+  const g = make(params, stake, rnd, round);
+  round.view = () => g.view(round.over);
+  round.moves = () => (round.over ? [] : g.moves());
+  round.cost = move => g.cost?.(move) ?? 0;
+  round.move = move => {
+    if (round.over) refuse('This round is over');
+    round.staked += round.cost(move);
+    g.act(move);
+  };
+  return round;
+};
+
+/** Mines, Tower, Heist and Coinflip all climb a ladder of payouts and can cash out on any rung. */
+const cashOut = (round, stake, steps, multiplier, note) => {
+  if (!steps) refuse('Make a move before you cash out');
+  round.end(payout(stake, multiplier), note);
+};
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+// ---- betting layouts ----
+const ROULETTE = /^(\d|[12]\d|3[0-6]|red|black|odd|even|low|high|[dc][1-3])$/;
+const layout = (allowed, most) => params => {
+  const spots = Object.entries(params?.bets || {});
+  if (!spots.length || spots.length > most) refuse('Place at least one chip');
+  let stake = 0;
+  for (const [spot, amount] of spots) {
+    if (!allowed(spot) || !whole(amount, 1, MAX_STAKE)) refuse('That chip isn’t on the table');
+    stake += amount;
+  }
+  return { params: { bets: Object.fromEntries(spots) }, stake };
+};
+
+export const CRASH_SPEED = 0.15; // the rocket grows by e^(0.15t)
+const crashTime = (multiplier, pace) => Math.ceil((Math.log(multiplier) / CRASH_SPEED / pace) * 1000);
+export const crashAt = (ms, pace) =>
+  Math.floor(Math.min(MAX_MULTIPLIER, Math.exp((CRASH_SPEED * pace * ms) / 1000)) * 100 + 1e-9) / 100;
+
+export const RULES = {
+  dice: {
+    check: p =>
+      whole(p?.t, 2, 98) && typeof p.over === 'boolean'
+        ? { t: p.t, over: p.over }
+        : refuse('Pick a target from 2 to 98'),
+    begin: instant((p, stake, rnd) => {
+      const roll = E.dice.roll(rnd);
+      const won = E.dice.wins(roll, p.t, p.over);
+      return {
+        pay: won ? payout(stake, E.dice.mult(p.t, p.over)) : 0,
+        note: `Rolled ${roll.toFixed(2)}, needed ${p.over ? 'over' : 'under'} ${p.t}`,
+        out: { roll, won },
+      };
+    }),
+  },
+  limbo: {
+    check: p =>
+      twoPlaces(p?.t) && p.t >= 1.01 && p.t <= MAX_MULTIPLIER
+        ? { t: p.t }
+        : refuse('Pick a target from 1.01× to 1,000,000×'),
+    begin: instant((p, stake, rnd) => {
+      const point = E.curvePoint(rnd);
+      return {
+        pay: point >= p.t ? payout(stake, p.t) : 0,
+        note: `Reached ${x(point)}, target ${x(p.t)}`,
+        out: { point, won: point >= p.t },
+      };
+    }),
+  },
+  wheel: {
+    check: p => ({
+      risk: oneOf(p?.risk, ['low', 'medium', 'high'], 'risk'),
+      n: oneOf(p?.n, [10, 20, 30, 40, 50], 'wheel'),
+    }),
+    begin: instant((p, stake, rnd) => {
+      const slot = Math.floor(rnd() * p.n);
+      const v = E.wheelSlots(p.risk, p.n)[slot];
+      return { pay: payout(stake, v), note: `Landed on ${v}× (${p.risk} risk, ${p.n} slots)`, out: { slot, v } };
+    }),
+  },
+  plinko: {
+    check: p => ({
+      risk: oneOf(p?.risk, ['low', 'medium', 'high'], 'risk'),
+      rows: whole(p?.rows, 8, 16) ? p.rows : refuse('Pick 8 to 16 rows'),
+    }),
+    begin: instant((p, stake, rnd) => {
+      const path = Array.from({ length: p.rows }, () => (rnd() < 0.5 ? 0 : 1));
+      const slot = path.reduce((a, b) => a + b, 0);
+      const v = E.PLINKO[p.risk][p.rows][slot];
+      return {
+        pay: payout(stake, v),
+        note: `Landed on ${v}× (${p.risk} risk, ${p.rows} rows)`,
+        out: { path, slot, v },
+      };
+    }),
+  },
+  keno: {
+    check: p => {
+      const picks = p?.picks;
+      if (
+        !Array.isArray(picks) ||
+        !whole(picks.length, 1, 10) ||
+        !picks.every(n => whole(n, 0, 39)) ||
+        new Set(picks).size !== picks.length
+      )
+        refuse('Pick 1 to 10 different numbers');
+      return { mode: oneOf(p.mode, ['steady', 'bold'], 'mode'), picks: [...picks] };
+    },
+    begin: instant((p, stake, rnd) => {
+      const drawn = E.sample(rnd, 40, 10);
+      const hits = drawn.filter(n => p.picks.includes(n)).length;
+      const v = E.KENO[p.mode][p.picks.length][hits];
+      return { pay: payout(stake, v), note: `${hits} of ${p.picks.length} hit (${p.mode})`, out: { drawn, hits, v } };
+    }),
+  },
+  roulette: {
+    layout: layout(spot => ROULETTE.test(spot), 49),
+    begin: instant((p, stake, rnd) => {
+      const n = Math.floor(rnd() * 37);
+      const pay = Object.entries(p.bets).reduce((a, [spot, v]) => a + v * E.roulettePays(spot, n), 0);
+      return { pay, note: `Landed on ${n} ${n === 0 ? 'green' : E.REDS.has(n) ? 'red' : 'black'}`, out: { n } };
+    }),
+  },
+  baccarat: {
+    layout: layout(spot => ['player', 'banker', 'tie'].includes(spot), 3),
+    begin: instant((p, stake, rnd) => {
+      const g = E.baccarat(() => E.card(rnd));
+      const pay = Object.entries(p.bets).reduce((a, [spot, v]) => a + payout(v, E.baccaratPays(spot, g.winner)), 0);
+      return {
+        pay,
+        note: `${{ tie: 'Tie', player: 'Player won', banker: 'Banker won' }[g.winner]}, ${g.P} to ${g.B}`,
+        out: g,
+      };
+    }),
+  },
+
+  mines: {
+    check: p => (whole(p?.mines, 1, 24) ? { mines: p.mines } : refuse('Hide 1 to 24 mines')),
+    begin: stepped((p, stake, rnd, round) => {
+      const bombs = E.sample(rnd, 25, p.mines);
+      const got = [];
+      let hit = null;
+      const mult = () => E.minesMult(p.mines, got.length);
+      const won = () =>
+        cashOut(round, stake, got.length, mult(), `${plural(got.length, 'gem')} with ${plural(p.mines, 'mine')}`);
+      return {
+        moves: () => (got.length ? ['pick', 'cash'] : ['pick']),
+        act(m) {
+          if (m?.a === 'cash') return won();
+          if (m?.a !== 'pick' || !whole(m.i, 0, 24) || got.includes(m.i)) refuse('That tile isn’t available');
+          if (bombs.includes(m.i)) {
+            hit = m.i;
+            return round.end(0, `Hit a mine after ${plural(got.length, 'gem')}`);
+          }
+          got.push(m.i);
+          if (got.length === 25 - p.mines) won();
+        },
+        view: over => ({ got: [...got], ...(over && { bombs, hit }) }),
+      };
+    }),
+  },
+  tower: {
+    check: p => ({ d: oneOf(p?.d, Object.keys(E.TOWER), 'level') }),
+    begin: stepped((p, stake, rnd, round) => {
+      const { tiles, bombs } = E.TOWER[p.d];
+      const plan = Array.from({ length: E.FLOORS }, () => E.sample(rnd, tiles, bombs));
+      const picks = [];
+      let hit = false;
+      const won = () =>
+        cashOut(
+          round,
+          stake,
+          picks.length,
+          E.climb(E.towerChance(p.d), picks.length),
+          `Climbed ${plural(picks.length, 'floor')} (${p.d})`,
+        );
+      return {
+        moves: () => (picks.length ? ['pick', 'cash'] : ['pick']),
+        act(m) {
+          if (m?.a === 'cash') return won();
+          if (m?.a !== 'pick' || !whole(m.i, 0, tiles - 1)) refuse('That tile isn’t available');
+          if (plan[picks.length].includes(m.i)) {
+            hit = m.i;
+            return round.end(0, `Hit a mine on floor ${picks.length + 1} (${p.d})`);
+          }
+          picks.push(m.i);
+          if (picks.length === E.FLOORS) won();
+        },
+        view: over => ({ picks: [...picks], ...(over && { plan, hit }) }),
+      };
+    }),
+  },
+  heist: {
+    check: p => ({ d: oneOf(p?.d, Object.keys(E.HEIST), 'level') }),
+    begin: stepped((p, stake, rnd, round) => {
+      const { p: chance, gates } = E.HEIST[p.d];
+      let safe = gates;
+      for (let i = 0; i < gates; i++)
+        if (rnd() >= chance) {
+          safe = i;
+          break;
+        }
+      let at = 0;
+      const won = () => cashOut(round, stake, at, E.climb(chance, at), `Got past ${plural(at, 'gate')} (${p.d})`);
+      return {
+        moves: () => (at ? ['run', 'cash'] : ['run']),
+        act(m) {
+          if (m?.a === 'cash') return won();
+          if (m?.a !== 'run') refuse('Run or cash out');
+          if (at >= safe) return round.end(0, `Caught at gate ${at + 1} (${p.d})`);
+          if (++at === gates) won();
+        },
+        view: over => ({ at, ...(over && { safe }) }),
+      };
+    }),
+  },
+  coinflip: {
+    check: () => ({}),
+    begin: stepped((p, stake, rnd, round) => {
+      const flips = [];
+      let right = 0;
+      const won = () => cashOut(round, stake, right, E.climb(0.5, right), `${right} right in a row`);
+      return {
+        moves: () => (right ? ['heads', 'tails', 'cash'] : ['heads', 'tails']),
+        act(m) {
+          if (m?.a === 'cash') return won();
+          if (m?.a !== 'heads' && m?.a !== 'tails') refuse('Call Vanta or Crown');
+          const side = rnd() < 0.5 ? 'heads' : 'tails';
+          flips.push(side);
+          if (side !== m.a) return round.end(0, `Wrong on flip ${right + 1}`);
+          if (++right === E.FLIPS) won();
+        },
+        view: () => ({ flips: [...flips], right }),
+      };
+    }),
+  },
+  hilo: {
+    check: () => ({}),
+    begin: stepped((p, stake, rnd, round) => {
+      const cards = [E.card(rnd)];
+      let mult = 1;
+      const right = () => cards.length - 1;
+      const options = () => E.hilo.options(cards.at(-1).r);
+      const won = () => cashOut(round, stake, right(), Math.min(MAX_MULTIPLIER, mult), `${right()} right in a row`);
+      return {
+        moves: () => [...options().map(o => o.key), ...(right() ? ['cash'] : [])],
+        act(m) {
+          if (m?.a === 'cash') return won();
+          const pick = options().find(o => o.key === m?.a) || refuse('Pick higher or lower');
+          const from = cards.at(-1).r;
+          cards.push(E.card(rnd));
+          if (!E.hilo.wins(from, cards.at(-1).r, pick.key)) return round.end(0, `Wrong on guess ${right()}`);
+          mult *= E.hilo.step(pick.n);
+          if (mult >= MAX_MULTIPLIER) won();
+        },
+        view: () => ({ cards: cards.map(c => ({ ...c })), mult }),
+      };
+    }),
+  },
+  poker: {
+    check: () => ({}),
+    begin: stepped((p, stake, rnd, round) => {
+      const deck = E.sample(rnd, 52, 10).map(E.deckCard);
+      const hand = deck.slice(0, 5);
+      let hand2 = null;
+      return {
+        moves: () => ['draw'],
+        act(m) {
+          const hold = m?.hold;
+          if (
+            m?.a !== 'draw' ||
+            !Array.isArray(hold) ||
+            hold.length > 5 ||
+            !hold.every(i => whole(i, 0, 4)) ||
+            new Set(hold).size !== hold.length
+          )
+            refuse('Choose which cards to hold');
+          let next = 5;
+          hand2 = hand.map((c, i) => (hold.includes(i) ? c : deck[next++]));
+          const best = E.pokerHand(hand2);
+          round.end(payout(stake, E.POKER[best] || 0), best || 'No pair of jacks or better');
+        },
+        view: () => ({ hand, ...(hand2 && { hand2, best: E.pokerHand(hand2) }) }),
+      };
+    }),
+  },
+  blackjack: {
+    check: () => ({}),
+    begin: stepped((p, stake, rnd, round) => {
+      const g = new BlackjackRound(rnd, stake);
+      let events = [];
+      const settle = () => {
+        if (g.phase !== 'over') return;
+        const you = g.hands.map(h => (g.natural(h) ? 'Blackjack' : E.bjValue(h.cards).total)).join(' and ');
+        const dealer = g.dealerNatural ? 'blackjack' : E.bjValue(g.dealer).total;
+        round.end(g.back, `${you} against ${dealer}${g.insured ? ', insured' : ''}`);
+      };
+      settle();
+      return {
+        moves: () => ['insure', 'decline', 'hit', 'stand', 'double', 'split'].filter(m => g.can(m)),
+        cost: m => (g.can(m?.a) ? g.cost(m.a) : 0),
+        act(m) {
+          if (!g.can(m?.a)) refuse('You can’t do that now');
+          events = g.move(m.a);
+          settle();
+        },
+        view: over => ({
+          unit: g.unit,
+          phase: g.phase,
+          turn: g.turn,
+          insured: g.insured,
+          insuranceBack: g.insuranceBack || 0,
+          hands: g.hands.map(h => ({ ...h, cards: [...h.cards] })),
+          dealer: over ? [...g.dealer] : [g.dealer[0]],
+          events,
+        }),
+      };
+    }),
+  },
+
+  /** Crash is the one game with a clock. Whoever runs the round supplies the time, and it is saved with the move. */
+  crash: {
+    timed: true,
+    check: p => {
+      const auto = p?.auto ?? null;
+      if (auto !== null && !(twoPlaces(auto) && auto >= 1.01 && auto <= MAX_MULTIPLIER))
+        refuse('Auto cash out starts at 1.01×');
+      return { auto, pace: oneOf(p?.pace ?? 1, [1, 2.5], 'speed') };
+    },
+    begin: stepped((p, stake, rnd, round) => {
+      const point = E.curvePoint(rnd);
+      const auto = p.auto && p.auto <= point ? p.auto : null;
+      const ends = auto ? crashTime(auto, p.pace) : crashTime(point, p.pace);
+      let got = 0;
+      const crash = () => {
+        got = auto || 0;
+        round.end(
+          payout(stake, got),
+          got ? `Cashed out at ${x(got)}, crashed at ${x(point)}` : `Crashed at ${x(point)}`,
+        );
+      };
+      round.endsAt = ends;
+      if (ends <= 0) crash();
+      return {
+        moves: () => ['cash'],
+        act(m) {
+          if (!whole(m?.at, 0, 1e9)) refuse('Missing time');
+          if (m.at >= ends) return crash();
+          if (m.a !== 'cash') refuse('Still climbing');
+          got = Math.min(point, crashAt(m.at, p.pace));
+          round.end(payout(stake, got), `Cashed out at ${x(got)}, crashed at ${x(point)}`);
+        },
+        view: over => (over ? { point, got } : {}),
+      };
+    }),
+  },
+};
+
+/** Checks a player's choices and stake. Returns clean values or throws a RuleError with a message for the player. */
+export function check(game, params, stake) {
+  if (!Object.hasOwn(RULES, game)) refuse('Unknown game');
+  const rule = RULES[game];
+  const clean = rule.layout ? rule.layout(params) : { params: rule.check(params), stake };
+  if (!whole(clean.stake, 1, MAX_STAKE)) refuse('Enter a bet above 0');
+  return clean;
+}
+
+/** Rebuilds a round from its seeds and every move made so far. */
+export function replay({ game, params, stake, server, client, nonce, moves = [] }) {
+  const round = RULES[game].begin(params, stake, E.stream(server, client, nonce));
+  for (const m of moves) round.move(m);
+  return round;
+}
+
+/** What the player is allowed to know about a round right now. */
+export const publicView = round => ({
+  over: round.over,
+  staked: round.staked,
+  view: round.view(),
+  can: round.moves(),
+  ...(round.over && { pay: round.pay, note: round.note }),
+});

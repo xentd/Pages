@@ -1,8 +1,8 @@
 // node tests/odds.mjs  -  checks the hashing against Node's own, then every game's return.
 import { createHash, createHmac } from 'node:crypto';
 import assert from 'node:assert/strict';
-import * as E from '../js/engine.js';
-import { Round, advise, DECKS, MAX_HANDS } from '../js/blackjack.js';
+import * as E from '../js/core/engine.js';
+import { Round, advise, DECKS, MAX_HANDS } from '../js/core/blackjack.js';
 
 for (const s of ['', 'abc', 'x'.repeat(55), 'y'.repeat(56), 'z'.repeat(64), 'q'.repeat(300)])
   assert.equal(E.sha256hex(s), createHash('sha256').update(s).digest('hex'));
@@ -23,7 +23,7 @@ const within = (r, lo = 0.97, hi = 0.9901) => {
 const d = [];
 for (let t = 200; t <= 9799; t++)
   for (const over of [true, false]) {
-    let wins = 0;
+    let wins;
     if (over) wins = 9999 - t;
     else wins = t;
     d.push((wins / 10000) * E.dice.mult(t / 100, over));
@@ -137,7 +137,7 @@ show('Roulette', 36 / 37);
     insured = 0,
     most = 0;
   for (let i = 0; i < N; i++) {
-    const g = new Round(Math.random, 1);
+    const g = new Round(Math.random, 100);
     if (g.phase === 'insure') {
       offers++;
       insured += g.dealerNatural ? 2 : -1;
@@ -163,12 +163,12 @@ show('Roulette', 36 / 37);
     else assert(d >= 17 || g.hands.every(h => ['bust', 'blackjack'].includes(h.res)));
   }
   assert.equal(most, MAX_HANDS);
-  const edge = -net / N;
+  const edge = -net / N / 100;
   assert(edge > 0.002 && edge < 0.006, String(edge));
   show('Blackjack (simulated)', 1 - edge);
   show('Blackjack insurance', 1 + insured / offers);
   const seen = new Map(),
-    g = new Round(Math.random, 1);
+    g = new Round(Math.random, 100);
   while (g.left > 0) {
     const c = g.draw(),
       k = c.r + '-' + c.s;
@@ -188,5 +188,60 @@ show('Roulette', 36 / 37);
   for (let i = 0; i < 20000; i++) s += E.stream('server', 'client', i)();
   assert(Math.abs(s / 20000 - 0.5) < 0.01);
   console.log('stream', ((performance.now() - t) / 20).toFixed(0), 'µs per round');
+}
+{
+  // The rules file end to end: whole-cent payouts, every way of playing, and no bet that pays more than it should.
+  const { RULES, check, payout, replay } = await import('../js/core/games.js');
+  for (let stake = 1; stake <= 300; stake++)
+    for (let m = 0; m < 400; m++) assert(payout(stake, m / 100) <= (stake * m) / 100 + 1e-9);
+  assert.equal(payout(1e8, 1e6), 1e14);
+  const play = (game, params, stake, rnd, choose) => {
+    const c = check(game, params, stake);
+    const r = RULES[game].begin(c.params, c.stake, rnd);
+    for (let i = 0; !r.over; i++) r.move(choose(r, i));
+    return r;
+  };
+  const CASES = [
+    ['dice', { t: 35, over: true }],
+    ['limbo', { t: 3 }],
+    ['wheel', { risk: 'medium', n: 30 }],
+    ['plinko', { risk: 'low', rows: 12 }],
+    ['keno', { mode: 'steady', picks: [1, 2, 3] }],
+    ['mines', { mines: 5 }, (r, i) => (i < 3 ? { a: 'pick', i } : { a: 'cash' })],
+    ['tower', { d: 'hard' }, (r, i) => (i < 2 ? { a: 'pick', i: 0 } : { a: 'cash' })],
+    ['heist', { d: 'medium' }, (r, i) => (i < 3 ? { a: 'run' } : { a: 'cash' })],
+    ['coinflip', {}, (r, i) => (i < 2 ? { a: 'tails' } : { a: 'cash' })],
+    ['hilo', {}, (r, i) => (i < 2 ? { a: r.moves()[0] } : { a: 'cash' })],
+    ['crash', { auto: 2 }, () => ({ a: 'end', at: 1e9 })],
+    ['crash', { auto: null }, () => ({ a: 'cash', at: 3000 })],
+  ];
+  for (const [game, params, choose] of CASES) {
+    const N = 4e5;
+    let back = 0;
+    for (let i = 0; i < N; i++) back += play(game, params, 100, Math.random, choose).pay;
+    const rtp = back / N / 100;
+    assert(rtp > 0.955 && rtp < 1.005, `${game} ${rtp}`);
+    show(`${game}, played through`, rtp);
+    let tiny = 0;
+    for (let i = 0; i < 5e4; i++) tiny += play(game, params, 1, Math.random, choose).pay;
+    assert(tiny / 5e4 < 1.03, `${game}: one-cent bets return ${tiny / 5e4}`);
+  }
+  // Fixed seeds must always give these results. If this ever changes, past bets could no longer be checked.
+  const known = Object.entries({
+    dice: { t: 50, over: true },
+    limbo: { t: 2 },
+    wheel: { risk: 'low', n: 20 },
+    plinko: { risk: 'high', rows: 16 },
+    keno: { mode: 'bold', picks: [0, 1] },
+    roulette: { bets: { red: 100 } },
+    baccarat: { bets: { tie: 100 } },
+  })
+    .map(([g, p]) => replay({ game: g, params: p, stake: 100, server: 'vanta', client: 'fixed', nonce: 7 }).note)
+    .join(' | ');
+  assert.equal(
+    known,
+    'Rolled 40.71, needed over 50 | Reached 1.66×, target 2.00× | Landed on 1.4× (low risk, 20 slots) | Landed on 0.1× (high risk, 16 rows) | 0 of 2 hit (bold) | Landed on 15 black | Tie, 9 to 9',
+  );
+  console.log('Fixed seeds give the same results as always');
 }
 console.log('All checks passed');
