@@ -31,15 +31,16 @@ export function ready() {
 }
 
 // ---- materials and textures ----
-export const mat = (color, o = {}) => new T.MeshPhysicalMaterial({ color, roughness: .3, metalness: 0, clearcoat: .8, clearcoatRoughness: .08, ...o });
-export const gold = (o = {}) => mat('#ffb52e', { metalness: 1, roughness: .2, clearcoat: .5, emissive: '#a85400', emissiveIntensity: .42, ...o });
-export const chrome = (o = {}) => mat('#e9ecf5', { metalness: 1, roughness: .13, ...o });
-export const lamp = (color, v = 1) => { const c = new T.Color(color).multiplyScalar(v), m = new T.MeshBasicMaterial({ color: c }); m.toneMapped = false; return m; };
+/** Smooth moulded plastic by default: a soft highlight, no glare. */
+export const mat = (color, o = {}) => new T.MeshPhysicalMaterial({ color, metalness: 0, clearcoatRoughness: .2, ...o, roughness: Math.max(o.metalness >= .9 ? .2 : .26, o.roughness ?? .34), clearcoat: Math.min(.5, o.clearcoat ?? .35), emissiveIntensity: (o.emissiveIntensity ?? 1) * .45 });
+export const gold = (o = {}) => mat('#e6b04a', { metalness: 1, roughness: .24, emissive: '#5a3a08', emissiveIntensity: 1, ...o });
+export const chrome = (o = {}) => mat('#dfe3ea', { metalness: 1, roughness: .2, ...o });
+export const lamp = (color, v = 1) => { const c = new T.Color(color).multiplyScalar(Math.min(1, v)), m = new T.MeshBasicMaterial({ color: c }); m.toneMapped = false; return m; };
 export function tex(w, h, draw, o = {}) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new T.CanvasTexture(c); t.colorSpace = o.data ? '' : T.SRGBColorSpace; t.anisotropy = 8; t.redraw = f => { f(c.getContext('2d'), w, h); t.needsUpdate = true; }; if (o.repeat) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(...o.repeat); } return t; }
 /** A light that only adds: it never darkens the picture behind the canvas. */
 export function glow(color, size = 1, v = 1) {
   const m = new T.ShaderMaterial({ uniforms: { c: { value: new T.Color(color) }, a: { value: v } }, transparent: true, depthWrite: false, blending: T.AdditiveBlending, premultipliedAlpha: true, vertexShader: 'varying vec2 p;void main(){p=uv*2.-1.;vec4 q=modelViewMatrix*vec4(0.,0.,0.,1.);vec2 s=vec2(length(modelMatrix[0].xyz),length(modelMatrix[1].xyz));q.xy+=position.xy*s;gl_Position=projectionMatrix*q;}', fragmentShader: 'varying vec2 p;uniform vec3 c;uniform float a;void main(){float d=max(0.,1.-length(p));gl_FragColor=vec4(c*a*(d*d*.75+pow(d,7.)*1.3),0.);}' });
-  const s = new T.Mesh(new T.PlaneGeometry(size, size), m); s.set = (k, col) => { m.uniforms.a.value = k; if (col) m.uniforms.c.value.set(col); s.visible = k > .002; }; s.set(v); s.renderOrder = 5; return s;
+  const s = new T.Mesh(new T.PlaneGeometry(size, size), m); s.set = (k, col) => { m.uniforms.a.value = k * .4; if (col) m.uniforms.c.value.set(col); s.visible = k > .002; }; s.set(v); s.renderOrder = 5; return s;
 }
 
 // ---- geometry ----
@@ -47,7 +48,8 @@ export const rbox = (w, h, d, r = .08, s = 4) => new T.RoundedBoxGeometry(w, h, 
 export const lathe = (pts, seg = 64) => new T.LatheGeometry(pts.map(([x, y]) => new T.Vector2(x, y)), seg);
 export function slab(pts, depth, bevel = .03, seg = 3, holes = []) { const s = pts instanceof T.Shape ? pts : new T.Shape(pts.map(([x, y]) => new T.Vector2(x, y))); holes.forEach(p => s.holes.push(new T.Path(p.map(([x, y]) => new T.Vector2(x, y))))); const g = new T.ExtrudeGeometry(s, { depth: depth - bevel * 2, bevelEnabled: bevel > 0, bevelSize: bevel, bevelThickness: bevel, bevelSegments: seg, curveSegments: 24 }); g.translate(0, 0, -(depth - bevel * 2) / 2); return g; }
 export const rrect = (w, h, r) => { const s = new T.Shape(), x = -w / 2, y = -h / 2; s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.absarc(x + w - r, y + r, r, -Math.PI / 2, 0); s.lineTo(x + w, y + h - r); s.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2); s.lineTo(x + r, y + h); s.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI); s.lineTo(x, y + r); s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5); return s; };
-export const V_MARK = [[-.62, .5], [-.3, .5], [0, -.16], [.3, .5], [.62, .5], [.17, -.5], [-.17, -.5]];
+/** The mark: a wide blade and a narrower one. */
+export const V_MARK = [[-.56, .5], [-.22, .5], [.05, -.2], [.31, .5], [.56, .5], [.19, -.5], [-.13, -.5]];
 export const CROWN = [[-.5, -.4], [.5, -.4], [.6, .28], [.28, .02], [0, .46], [-.28, .02], [-.6, .28]];
 export function mesh(g, m, o = {}) { const x = new T.Mesh(g, m); x.castShadow = o.cast !== false; x.receiveShadow = o.receive !== false; if (o.at) x.position.set(...o.at); if (o.rot) x.rotation.set(...o.rot); if (o.scale) typeof o.scale === 'number' ? x.scale.setScalar(o.scale) : x.scale.set(...o.scale); return x; }
 export const group = (...kids) => { const g = new T.Group(); g.add(...kids.flat()); return g; };
@@ -89,8 +91,8 @@ export class Stage {
     this.ok = ready(); if (!this.ok) { host.append(Object.assign(document.createElement('p'), { className: 'nogl', textContent: 'This game needs 3D graphics. Turn on hardware acceleration in your browser settings, then reload.' })); }
     const s = this.scene = new T.Scene(); this.cam = new T.PerspectiveCamera(this.o.fov, 1, .1, 200); if (!this.ok) return;
     s.environment = env; s.environmentIntensity = this.o.env ?? .62; host.querySelector('.bgi')?.after(R.domElement);
-    const k = this.key = new T.DirectionalLight('#fff', this.o.key ?? 2.5); k.position.set(...(this.o.sun || [-3.5, 8, 6])); k.castShadow = true; k.shadow.mapSize.set(1536, 1536); k.shadow.radius = 5; k.shadow.bias = -.0004; k.shadow.normalBias = .025; const c = k.shadow.camera, q = this.o.shadow; c.left = c.bottom = -q; c.right = c.top = q; c.near = .5; c.far = 40; s.add(k, k.target);
-    const glowc = this.o.tint || '#ffffff'; for (const [x, y, z, v] of [[-7, 2, -4, 60], [7, 3, -3, 60]]) { const l = new T.PointLight(glowc, v * (this.o.rim ?? 1), 0, 2); l.position.set(x, y, z); s.add(l); }
+    const k = this.key = new T.DirectionalLight('#fff8f0', this.o.key ?? 2.6); k.position.set(...(this.o.sun || [-3.5, 8, 6])); k.castShadow = true; k.shadow.mapSize.set(1536, 1536); k.shadow.radius = 5; k.shadow.bias = -.0004; k.shadow.normalBias = .025; const c = k.shadow.camera, q = this.o.shadow; c.left = c.bottom = -q; c.right = c.top = q; c.near = .5; c.far = 40; s.add(k, k.target);
+    for (const [x, y, z, v] of [[-7, 2, -4, 60], [7, 3, -3, 60]]) { const l = new T.PointLight('#fff6ec', v * .35 * (this.o.rim ?? 1), 0, 2); l.position.set(x, y, z); s.add(l); }
     this.fx = new Sparks(); s.add(this.fx);
     this.ro = new ResizeObserver(() => this.size()); this.ro.observe(host); this.ro.observe(view); this.io = new IntersectionObserver(e => { this.seen = e.at(-1).isIntersecting; if (this.seen) this.wake(); }); this.io.observe(host); this.seen = true; this.size(); this.wake();
   }

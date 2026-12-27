@@ -5,6 +5,8 @@ export const RANKS = [
   { id: 'bronze', name: 'Bronze', from: 0, daily: 1000, rake: 10, prize: 0 }, { id: 'silver', name: 'Silver', from: 25e3, daily: 2000, rake: 12, prize: 2500 }, { id: 'gold', name: 'Gold', from: 1e5, daily: 4000, rake: 15, prize: 7500 }, { id: 'platinum', name: 'Platinum', from: 3e5, daily: 6000, rake: 20, prize: 15000 },
   { id: 'emerald', name: 'Emerald', from: 1e6, daily: 9000, rake: 25, prize: 30000 }, { id: 'ruby', name: 'Ruby', from: 3e6, daily: 12000, rake: 30, prize: 60000 }, { id: 'diamond', name: 'Diamond', from: 8e6, daily: 16000, rake: 40, prize: 1e5 }, { id: 'onyx', name: 'Onyx', from: 2e7, daily: 25000, rake: 50, prize: 25e4 },
 ];
+/** The dark end of each rank picture, for text to sit on. */
+export const TONE = { bronze: '#3f2110', silver: '#343b45', gold: '#53380a', platinum: '#434b57', emerald: '#06351f', ruby: '#520816', diamond: '#254d68', onyx: '#14151a' };
 export function rank() { const w = store.state.wagered, i = RANKS.findLastIndex(t => w >= t.from), next = RANKS[i + 1]; return { ...RANKS[i], i, next, left: next ? cents(next.from - w) : 0, part: next ? (w - RANKS[i].from) / (next.from - RANKS[i].from) : 1 }; }
 /** Rank-up prizes that have been reached but not collected. */
 export const rankPrize = () => RANKS.slice(store.state.rank + 1, rank().i + 1).reduce((a, r) => a + r.prize, 0);

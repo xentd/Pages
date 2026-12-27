@@ -3,16 +3,16 @@ import { Round, advise } from '../blackjack.js';
 import { store } from '../store.js';
 import { h, amt, cardText, cardName, toggle } from '../ui.js';
 import { sfx } from '../sound.js';
-const FELT = { noir: '#23222e', emerald: '#0a7048', ruby: '#8f1029', sapphire: '#143a9e' }, WORD = { blackjack: 'Blackjack', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' };
+const FELT = { noir: '#2a2e39', emerald: '#0f7a4a', ruby: '#a81f3a', sapphire: '#1f46c2' }, WORD = { blackjack: 'Blackjack', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' };
 export default {
   id: 'blackjack', name: 'Blackjack', edge: 'about 0.4%', rtp: '99.6%', glow: '#c21030', felt: true, size: 'two',
   how: ['Get closer to 21 than the dealer without going over. Blackjack pays 3 to 2.', 'The cards come from a six-deck shoe, freshly shuffled for every round.', 'The dealer checks for blackjack with an ace or ten showing, and stands on every 17.', 'Double on any first two cards, including after a split. Split pairs to make up to four hands. Split aces get one card each.', 'When the dealer shows an ace you can insure for half your bet. It pays 2 to 1, but has a 7% house edge.', 'The 0.4% edge assumes textbook play. Turn on Show best move to learn it.'],
   replay: r => { const g = new Round(r, 1); return `You: ${g.hands[0].cards.map(cardText).join(' ')}. Dealer: ${cardText(g.dealer[0])}, then ${cardText(g.dealer[1])} face down`; },
   create(c) {
-    const S = c.view({ shadow: 7 }), { scenes, V3 } = c.V, T = scenes.table(S, sfx, { felt: FELT[c.room?.id] || '#0a7048', shoe: [3.7, .5, -2.7] }), dTag = h('span.tag2', 'Dealer'), say = h('p.sr', { 'aria-live': 'polite' }), PZ = 1.42, DZ = -1.66; let R = null, g = null, busy = false, dealt = [], seats = [], hint = false, shown = [], hole = false;
+    const S = c.view({ shadow: 7 }), { scenes, V3 } = c.V, T = scenes.table(S, sfx, { felt: FELT[c.room?.id] || '#0f7347', shoe: [3.7, .5, -2.7] }), dTag = h('span.tag2', 'Dealer'), say = h('p.sr', { 'aria-live': 'polite' }), PZ = 1.42, DZ = -1.66; let R = null, g = null, busy = false, dealt = [], seats = [], hint = false, shown = [], hole = false;
     c.scene.append(h('div.lay', S.el, say)); S.frame([[-2.35, 0, -2.4], [2.35, 0, -2.4], [-2.35, 0, 2.98], [2.35, 0, 2.98]], [0, 1.9, 1]); S.label(dTag, V3(0, 0, -.66));
-    T.print(4.5, .5, (q, w, H) => { q.fillStyle = '#ffd98a'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = `860 ${H * .74}px Archivo`; q.letterSpacing = '6px'; q.fillText('Blackjack pays 3 to 2', w / 2, H * .53, w * .98); }, 0, -.12);
-    const ring = T.print(.98, .98, (q, w) => { q.strokeStyle = '#ffd98a'; q.lineWidth = 34; q.beginPath(); q.arc(w / 2, w / 2, w * .46, 0, 7); q.stroke(); }, 0, 2.48);
+    T.print(4.5, .62, (q, w, H) => { q.fillStyle = '#ffe0a0'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.font = `780 ${H * .56}px Archivo`; q.letterSpacing = '5px'; q.fillText('Blackjack pays 3 to 2', w / 2, H * .47, w * .98); }, 0, .02);
+    const ring = T.print(.98, .98, (q, w) => { q.strokeStyle = '#ffe0a0'; q.lineWidth = 14; q.beginPath(); q.arc(w / 2, w / 2, w * .46, 0, 7); q.stroke(); }, 0, 2.48);
     const size = n => [1, 1, .84, .6, .45][n], X = (i, n) => (i - (n - 1) / 2) * [0, 0, 2.36, 1.62, 1.19][n], spot = (i, n, k, of) => scenes.fan(k, of, X(i, n), PZ + (1 - size(n)) * .35, size(n), of > 4 ? .34 : .46);
     const points = x => { const v = bjValue(x); return v.soft && v.total < 21 ? `${v.total - 10} or ${v.total}` : String(v.total); };
     /** Puts every hand, chip stack and total where it belongs for the number of hands in play. */

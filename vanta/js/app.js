@@ -23,18 +23,18 @@ const search = () => { drawer(false); D.search(); };
 const act = fn => () => { drawer(false); fn(); };
 
 // ---- sidebar ----
-const item = (ic, text, fn, id, tag) => h('button', { type: 'button', 'data-id': id, title: text, onclick: fn }, icon(ic), h('span', text), tag && h('em', tag));
+const item = (ic, text, fn, id, tag) => h('button', { type: 'button', 'data-id': id, title: text, onclick: fn }, typeof ic === 'string' ? icon(ic) : ic, h('span', text), tag && h('em', tag));
 const duo = [h('button', { type: 'button', onclick: () => go('#/') }, 'Casino'), h('button', { type: 'button', onclick: () => go('#/tables') }, 'Tables')];
 const card = h('a.rankcard', { href: '#/rewards', onclick: () => drawer(false) });
 rail.append(h('div.rail-top', h('button.ib', { type: 'button', 'aria-label': 'Menu', onclick: menu }, icon('menu')), h('div.duo', duo)), card,
   h('nav.nav', { 'aria-label': 'Main' }, item('home', 'Lobby', () => go('#/'), 'home'), item('search', 'Search', search), item('gift', 'Rewards', () => go('#/rewards'), 'rewards', '1'), social.on && [item('trophy', 'Weekly race', () => go('#/race'), 'race'), item('chat', 'Chat', act(chat))]),
-  h('nav.nav', { 'aria-label': 'Games' }, h('h4', 'Games'), GAMES.map(g => item(g.id, g.name, () => go('#/' + g.id), g.id)), item('table', 'Tables', () => go('#/tables'), 'tables')),
+  h('nav.nav', { 'aria-label': 'Games' }, h('h4', 'Games'), GAMES.map(g => item(h('img.thumb', { src: `img/n-${g.id}.webp`, alt: '', loading: 'lazy' }), g.name, () => go('#/' + g.id), g.id)), item('table', 'Tables', () => go('#/tables'), 'tables')),
   h('nav.nav', { 'aria-label': 'More' }, h('h4', 'More'), item('shield', 'Provably fair', act(() => D.fairness())), item('chart', 'Session stats', act(() => D.stats())), item('flask', 'Test lab', () => go('#/lab'), 'lab'), item('gear', 'Settings', act(() => D.settings()))));
 
 // ---- top bar ----
 const amount = h('b'), under = h('small'), face = h('span.pi'), badge = h('img.medal', { alt: '' }), tierName = h('span'), userBtn = h('button.ib.user', { type: 'button', 'aria-label': 'Account', onclick: account }, icon('user'));
 const pocket = h('button.pocket', { type: 'button', 'aria-label': 'Open demo wallet', onclick: () => D.wallet() }, face, h('span', amount, under), icon('chevron'));
-$('#top').append(h('div', h('a.logo', { href: '#/', 'aria-label': 'Vanta lobby' }, h('i.back', icon('left')), h('img', { src: 'img/logo.svg', alt: '' }), h('span', 'Vanta')), h('div.purse', pocket, h('button.btn.red', { type: 'button', onclick: () => D.wallet() }, 'Wallet')), h('div.ends', social.on && userBtn, h('a.me', { href: '#/rewards', 'aria-label': 'Your rank and rewards' }, tierName, badge))));
+$('#top').append(h('div', h('a.logo', { href: '#/', 'aria-label': 'Vanta lobby' }, h('i.back', icon('left')), h('img.word', { src: 'img/wordmark.svg', alt: '' }), h('img.v', { src: 'img/v.svg', alt: '' })), h('div.purse', pocket, h('button.btn', { type: 'button', onclick: () => D.wallet() }, 'Wallet')), h('div.ends', social.on && userBtn, h('a.me', { href: '#/rewards', 'aria-label': 'Your rank and rewards' }, tierName, badge))));
 let shown = 0, raf = 0, was = '';
 /** The balance in the coin being played, always labelled as demo. In a race it shows race credits instead. */
 function purse() {
@@ -50,16 +50,16 @@ onReward((what, x) => what === 'rank' ? setTimeout(() => rankUp(x), 900) : toast
 
 $('#dock').append(...[['menu', 'Menu', () => drawer(true)], ['search', 'Search', search], ['home', 'Lobby', () => go('#/'), 'casino'], ['gift', 'Rewards', () => go('#/rewards'), 'rewards'], social.on ? ['chat', 'Chat', chat] : ['chart', 'Stats', () => D.stats()]].map(([i, t, f, id]) => h('button', { type: 'button', 'data-dock': id, onclick: f }, icon(i), t)));
 store.on(() => { purse(); me(); }); purse(); me();
-$('#foot').append(h('div', h('div', h('b', h('i', '18+'), 'Play for fun'), h('p', 'Vanta uses demo coins only. They have no cash value, and nothing here can be deposited, bought or won. If gambling is causing you harm, ', h('a', { href: 'https://www.gamcare.org.uk/', rel: 'noopener' }, 'GamCare'), ' offers free, confidential support in the UK.')), h('p', 'Fifteen original games, all provably fair.')));
+$('#foot').append(h('div', h('div', h('b', h('i', '18+'), 'Play for fun'), h('p', 'Vanta uses demo coins only. They have no cash value, and nothing here can be deposited, bought or won. If gambling is causing you harm, ', h('a', { href: 'https://www.gamcare.org.uk/', rel: 'noopener' }, 'GamCare'), ' offers free, confidential support in the UK.')), h('p', 'Fifteen original games, all provably fair.', h('br')), h('img', { src: 'img/wordmark.svg', alt: 'Vanta' })));
 let hour = 1; setInterval(() => { if (session.rounds && Date.now() - session.since > hour * 36e5) { toast(`You’ve been playing for ${hour} hour${hour > 1 ? 's' : ''}. Good time for a break?`); hour++; } }, 3e4);
 
 async function route() {
   const mine = ++ticket;
   leave?.(); leave = null; $('dialog[open]')?.close(); $('#main').replaceChildren(); scrollTo(0, 0); drawer(false);
   const [path, sub] = location.hash.replace(/^#\/?/, '').split('/'), g = byId[path], tab = ['originals', 'tables', 'quick', 'cards', 'wheels', 'new', 'favs'].includes(path) ? path : 'lobby', pages = { rewards: rewardsPage, lab: () => labPage(load3d), ...(social.on && { race: racePage }) }, page = Object.hasOwn(pages, path) ? path : null;
-  const prizes = page === 'rewards'; if (!g) leave = page ? pages[page]() : lobby(tab, load3d());
+  const prizes = page === 'rewards'; if (!g) leave = page ? pages[page]() : lobby(tab);
   document.title = (g ? g.name + ' | ' : page ? { rewards: 'Rewards', lab: 'Test lab', race: 'Weekly race' }[page] + ' | ' : '') + 'Vanta Casino'; document.body.classList.toggle('ingame', !!g); const on = g ? (sub ? 'tables' : g.id) : page ? page : tab === 'lobby' ? 'home' : tab; rail.querySelectorAll('[data-id]').forEach(b => { b.classList.toggle('on', b.dataset.id === on); b.dataset.id === on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }); duo.forEach((b, i) => b.classList.toggle('on', (on === 'tables') === !!i)); $('[data-dock=casino]').classList.toggle('on', !g && !page); $('[data-dock=rewards]').classList.toggle('on', prizes);
-  if (!g) return; const wait = h('div.loading', h('img', { src: 'img/logo.svg', alt: '' }), h('p', `Setting up ${g.name}`)); $('#main').append(wait);
+  if (!g) return; const wait = h('div.loading', h('img', { src: 'img/v.svg', alt: '' }), h('p', g.name)); $('#main').append(wait);
   try { const V = await load3d(); if (mine !== ticket) return; wait.remove(); leave = gamePage(g, sub, V); } catch (e) { if (mine === ticket) fill(wait, h('p', 'The game didn’t load. Check your connection.'), h('button.btn.red', { type: 'button', onclick: route }, 'Try again')); console.error(e); }
 }
 addEventListener('hashchange', route); route();

@@ -3,7 +3,7 @@ import { h, times, amt, figures } from '../ui.js';
 import { sfx } from '../sound.js';
 const SIDE = { heads: 'Vanta', tails: 'Crown' }, toss = r => r() < .5 ? 'heads' : 'tails', pic = s => h('img', { src: `img/coin-${s}.webp`, alt: SIDE[s] });
 export default {
-  id: 'coinflip', name: 'Coinflip', edge: '1.00%', rtp: '99%', glow: '#ffb01f', fresh: true, size: 'two',
+  id: 'coinflip', name: 'Coinflip', edge: '1.00%', rtp: '99%', glow: '#e6b04a', fresh: true, size: 'two',
   how: ['Call the side the coin will land on: Vanta or Crown.', 'Each right call doubles the payout, starting at 1.98×. Keep flipping or cash out.', 'The house edge is taken once, not on every flip.'],
   replay: r => 'Flips: ' + Array.from({ length: 10 }, () => SIDE[toss(r)]).join(', '),
   create(c) {

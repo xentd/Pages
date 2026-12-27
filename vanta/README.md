@@ -44,7 +44,7 @@ To put it online with GitHub Pages: **Settings → Pages → Deploy from a branc
 | `js/vip.js`, `js/rewards.js` | Ranks, rakeback and challenges, and the Rewards page |
 | `js/lobby.js`, `js/dialogs.js`, `js/app.js` | Lobby, pop-ups, menu and routing |
 | `css/` | `shell.css` for the site, `games.css` for the games |
-| `img/` | Rooms, objects, coins and medals, rendered in Blender for this project |
+| `img/` | Game pictures, banners, ranks, chips, coins and icons, rendered in Blender for this project |
 
 To add a game, write one file in `js/games/`, add its scene to `js/3d/scenes.js`, then list it in `js/games/index.js`.
 

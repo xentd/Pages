@@ -16,7 +16,7 @@ export default {
     return { opts: s.opts, lock: s.lock, async primary() {
       if (!s.total()) return null; const r = await c.open(s.total(), { bets: Object.fromEntries(s.bets) }); if (!r) return null; c.lock(true); c.main('Spinning', { disabled: true }); s.mark(() => false); badge.hidden = true; V.win(false); sfx('bet'); S.busy = true; const n = Math.floor(r.rnd() * 37), r0 = rot % TAU, r1 = r0 + 6.6, b0 = ang % TAU; let b1 = r1 + WHEEL.indexOf(n) * A; while (b1 > b0 - 31) b1 -= TAU; const roll = loop('roll'); let q = 0;
       await S.tween(calm() ? 1 : 5200, t => { const e = 1 - (1 - t) ** 2.6, d = Math.min(1, Math.max(0, (t - .6) / .32)); rot = r0 + (r1 - r0) * e; ang = b0 + (b1 - b0) * e; V.set(rot, ang, d); roll.set(.55 + (1 - t) * .7, d > 0 ? .5 * (1 - d) : .75 * (1 - t * .5)); const k = Math.floor(d * 7); if (k !== q) { q = k; sfx('ball', k); } }, x => x); roll.stop(); S.busy = false; rot = r1; ang = b1;
-      badge.textContent = n; badge.className = 'landed ' + hue(n); badge.hidden = false; let pay = 0; s.bets.forEach((v, k) => { pay += v * roulettePays(k, n); }); V.win(pay > r.bet, '#ffd76a'); c.trail(String(n), hue(n)); c.finish(r, pay, `Landed on ${n} ${{ g: 'green', r: 'red', k: 'black' }[hue(n)]}`); c.lock(false); s.mark(k => roulettePays(k, n) > 0); return null;
+      badge.textContent = n; badge.className = 'landed ' + hue(n); badge.hidden = false; let pay = 0; s.bets.forEach((v, k) => { pay += v * roulettePays(k, n); }); V.win(pay > r.bet, '#ffe0a0'); c.trail(String(n), hue(n)); c.finish(r, pay, `Landed on ${n} ${{ g: 'green', r: 'red', k: 'black' }[hue(n)]}`); c.lock(false); s.mark(k => roulettePays(k, n) > 0); return null;
     } };
   },
 };

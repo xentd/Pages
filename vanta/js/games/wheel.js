@@ -1,7 +1,7 @@
 import { wheelSlots } from '../engine.js';
 import { h, fill, seg, calm } from '../ui.js';
 import { sfx } from '../sound.js';
-const COL = { 0: ['#3a3650', '#1d1a2b'], .4: ['#8a86a8', '#4d4a66'], .5: ['#a5a1c0', '#5c5878'], 1.2: ['#2f86ff', '#0a3fc0'], 1.4: ['#1fe08a', '#078a4e'], 1.5: ['#1fe08a', '#078a4e'], 1.9: ['#2f86ff', '#0a3fc0'], 2: ['#a04bff', '#5a12c0'], 3: ['#ffc83a', '#c47a00'], 5.4: ['#ff8a2b', '#c44a00'], 8.4: ['#ff3d63', '#b00428'] }, hue = v => COL[v] || COL[8.4];
+const COL = Object.fromEntries(Object.entries({ 0: '#262a35', .4: '#596074', .5: '#6b7389', 1.2: '#2456e6', 1.4: '#13a067', 1.5: '#13a067', 1.9: '#2456e6', 2: '#7a4be0', 3: '#e6a52a', 5.4: '#f0722a', 8.4: '#e01f3f' }).map(([k, v]) => [k, [v, v]])), hue = v => COL[v] || COL[8.4];
 export default {
   id: 'wheel', name: 'Wheel', edge: '1.00%', rtp: '99%', glow: '#ff4a1f', auto: true, fresh: true,
   how: ['Pick a risk level and how many slots the wheel has, then spin.', 'Every slot is equally likely. The slot under the pointer multiplies your bet.', 'On High, one slot takes everything: 9.9× on 10 slots, up to 49.5× on 50.'],
