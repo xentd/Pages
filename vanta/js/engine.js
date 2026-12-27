@@ -150,5 +150,32 @@ export function bjValue(hand) {
 }
 export const isBlackjack = h => h.length === 2 && bjValue(h).total === 21;
 
+// ---- Climbing games: every safe step has the same chance p, and the house edge is taken once ----
+export const climb = (p, steps) => steps ? floor2(RTP / p ** steps) : 1;
+export const FLOORS = 8;
+export const TOWER = { easy: { tiles: 4, bombs: 1 }, medium: { tiles: 3, bombs: 1 }, hard: { tiles: 2, bombs: 1 }, expert: { tiles: 3, bombs: 2 }, master: { tiles: 4, bombs: 3 } };
+export const towerChance = d => (TOWER[d].tiles - TOWER[d].bombs) / TOWER[d].tiles;
+export const HEIST = { easy: { p: .95, gates: 20 }, medium: { p: .85, gates: 15 }, hard: { p: .7, gates: 12 }, expert: { p: .5, gates: 10 } };
+export const FLIPS = 20;
+
+// ---- Wheel: every ten slots add up to 9.9, which is a 99% return ----
+const LOW = [1.4, 1.2, 0, 1.2, 1.4, 1.2, .5, 1.2, 1.4, .4], MID = [0, 1.5, 0, 2, 0, 1.5, 0, 3, 0, 1.9], MID_5 = [0, 1.5, 0, 1.5, 0, 5.4, 0, 1.5, 0, 0], MID_8 = [0, 0, 1.5, 0, 0, 8.4, 0, 0, 0, 0];
+export function wheelSlots(risk, count) {
+  if (risk === 'high') return Array.from({ length: count }, (_, i) => i ? 0 : Math.round(RTP * count * 10) / 10);
+  if (risk === 'low') return Array.from({ length: count }, (_, i) => LOW[i % 10]);
+  return [MID, MID_5, MID, MID_8, MID].slice(0, count / 10).flat();
+}
+
+// ---- Video poker: jacks or better, 9/6 pay table ----
+export const POKER = { 'Royal flush': 800, 'Straight flush': 50, 'Four of a kind': 25, 'Full house': 9, 'Flush': 6, 'Straight': 4, 'Three of a kind': 3, 'Two pair': 2, 'Jacks or better': 1 };
+export const deckCard = n => ({ r: n % 13 + 1, s: Math.floor(n / 13) });
+export function pokerHand(cards) {
+  const count = new Map(); cards.forEach(c => count.set(c.r, (count.get(c.r) || 0) + 1)); const groups = [...count.values()].sort((a, b) => b - a), ranks = [...count.keys()].sort((a, b) => a - b);
+  const flush = cards.every(c => c.s === cards[0].s), five = ranks.length === 5, royal = five && ranks[0] === 1 && ranks[1] === 10, straight = royal || (five && ranks[4] - ranks[0] === 4);
+  if (flush && royal) return 'Royal flush'; if (flush && straight) return 'Straight flush'; if (groups[0] === 4) return 'Four of a kind'; if (groups[0] === 3 && groups[1] === 2) return 'Full house';
+  if (flush) return 'Flush'; if (straight) return 'Straight'; if (groups[0] === 3) return 'Three of a kind'; if (groups[0] === 2 && groups[1] === 2) return 'Two pair';
+  return [...count].some(([r, n]) => n === 2 && (r === 1 || r > 10)) ? 'Jacks or better' : null;
+}
+
 // ---- Plinko and Keno pay tables (built by tests/make-tables.mjs, checked by tests/odds.mjs) ----
 export { PLINKO, KENO } from './tables.js';

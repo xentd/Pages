@@ -4,6 +4,7 @@ import { GAMES, tableById } from './games/index.js';
 import { chipFor } from './games/spots.js';
 import * as D from './dialogs.js';
 import { shelf, tile, bets } from './lobby.js';
+import { challenges } from './vip.js';
 
 let last = 100;
 export function gamePage(g, tableId) {
@@ -57,10 +58,11 @@ export function gamePage(g, tableId) {
   const frame = h('div.game'), snd = tool(store.state.set.sound ? 'sound' : 'mute', 'Sound', () => { store.set('sound', !store.state.set.sound); }), fav = tool('star', 'Favourite', () => { store.fav(g.id); press2(fav, store.state.favs.includes(g.id)); }, store.state.favs.includes(g.id));
   const bar = h('div.tools', tool('gear', 'Settings', () => D.settings()), tool('theatre', 'Theatre mode', e => { const on = document.documentElement.classList.toggle('theatre'); press2(e.currentTarget, on); }, false), frame.requestFullscreen && tool('full', 'Full screen', () => document.fullscreenElement ? document.exitFullscreen() : frame.requestFullscreen()), tool('chart', 'Live stats', () => D.stats(true)), tool('shield', 'Provably fair', () => D.fairness()), fav, tool('keys', 'Hotkeys', () => D.hotkeys(game.keys)), snd, h('span.logo', h('img', { src: 'img/logo.svg', alt: '' }), 'VANTA'));
   frame.append(h('div.gbody', panel, stage), bar);
+  const goal = h('a.goal', { href: '#/rewards' }), showGoal = () => { const t = challenges().find(t => t.g === g.id && t.state !== 'claimed'); goal.hidden = !t; if (t) fill(goal, icon('target'), t.state === 'ready' ? 'Challenge done, claim it' : `Challenge: win ${t.x}× or more for ${money(t.prize)}`); }; showGoal();
   const how = h('ul.how', { hidden: true }, g.how.map(t => h('li', t))), [b, off1] = bets(g.id);
-  $('#main').append(frame, h('section.ginfo', h('h1', room?.name || g.name), h('span', room ? `${money(min)} to ${money(max)}` : 'Vanta Originals'), h('span', 'House edge ', h('b', g.edge)), h('button.btn', { type: 'button', 'aria-expanded': 'false', onclick: e => { how.hidden = !how.hidden; e.currentTarget.setAttribute('aria-expanded', !how.hidden); } }, 'How to play'), how), shelf('More from Vanta Originals', 'logo', 'games', GAMES.filter(x => x !== g).map(tile)), b);
+  $('#main').append(frame, h('section.ginfo', h('h1', room?.name || g.name), h('span', room ? `${money(min)} to ${money(max)}` : 'Vanta Originals'), h('span', 'House edge ', h('b', g.edge)), goal, h('button.btn', { type: 'button', 'aria-expanded': 'false', onclick: e => { how.hidden = !how.hidden; e.currentTarget.setAttribute('aria-expanded', !how.hidden); } }, 'How to play'), how), shelf('More from Vanta Originals', 'logo', 'games', GAMES.filter(x => x !== g).map(tile)), b);
 
-  const off2 = store.on(k => { showBal(); if (k === 'set') { fill(snd, icon(store.state.set.sound ? 'sound' : 'mute')); } });
+  const off2 = store.on(k => { showBal(); showGoal(); if (k === 'set') { fill(snd, icon(store.state.set.sound ? 'sound' : 'mute')); } });
   const key = e => { if (e.ctrlKey || e.metaKey || e.altKey || $('dialog[open]')) return; const el = e.target, typing = /INPUT|SELECT/.test(el.tagName) && el.type !== 'range'; if (e.code === 'Space' && !typing && !/^(BUTTON|A)$/.test(el.tagName)) { e.preventDefault(); if (!e.repeat && main.isConnected && !main.hidden) press(); return; } if (typing || e.repeat) return; const k = e.key.toLowerCase(); if (k === 'q' && !half.disabled) half.click(); else if (k === 'w' && !dub.disabled) dub.click(); else game.keys?.[k]?.[1](); }; addEventListener('keydown', key);
   return () => { c.dead = true; c.auto = false; removeEventListener('keydown', key); document.documentElement.classList.remove('theatre'); [...waits].forEach(f => f()); game.destroy?.(); off1(); off2(); $('.float')?.shut(); };
 }

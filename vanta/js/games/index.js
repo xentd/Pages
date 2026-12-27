@@ -1,6 +1,7 @@
 import dice from './dice.js'; import mines from './mines.js'; import plinko from './plinko.js'; import keno from './keno.js'; import limbo from './limbo.js';
 import blackjack from './blackjack.js'; import crash from './crash.js'; import roulette from './roulette.js'; import baccarat from './baccarat.js'; import hilo from './hilo.js';
-export const GAMES = [dice, mines, plinko, keno, limbo, blackjack, crash, roulette, baccarat, hilo];
+import heist from './heist.js'; import tower from './tower.js'; import wheel from './wheel.js'; import coinflip from './coinflip.js'; import poker from './poker.js';
+export const GAMES = [heist, dice, mines, crash, plinko, tower, blackjack, wheel, limbo, roulette, coinflip, keno, poker, hilo, baccarat];
 export const byId = Object.fromEntries(GAMES.map(g => [g.id, g]));
 /** Tables are the same games with their own look and limits. */
 export const TABLES = [

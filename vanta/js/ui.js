@@ -58,7 +58,7 @@ const pluck = (f, v, at) => { tone(f, .5, v, at, 'triangle'); tone(f * 2, .3, v 
 const SOUNDS = {
   tap: () => tone(900, .05, .05, 0, 'triangle'), bet: () => { tone(320, .09, .12, 0, 'triangle', 180); noise(.04, .08, 'highpass', 3000); }, chip: () => { noise(.05, .16, 'bandpass', 4200); tone(2100, .05, .03); }, card: () => noise(.1, .22, 'bandpass', 1700, 3600),
   tick: () => tone(1250, .025, .03, 0, 'square'), peg: () => tone(900 + Math.random() * 700, .07, .035, 0, 'triangle'), gem: (n = 0) => { const f = 620 * 2 ** (Math.min(n, 16) / 12); tone(f, .35, .1); tone(f * 1.500, .4, .06, .05); },
-  win: () => [0, 4, 7, 12].forEach((s, i) => pluck(523 * 2 ** (s / 12), .1, i * .06)), big: () => [0, 4, 7, 12, 16, 19, 24].forEach((s, i) => pluck(392 * 2 ** (s / 12), .12, i * .09)), lose: () => tone(220, .2, .09, 0, 'triangle', 130), boom: () => { noise(.9, .7, 'lowpass', 1400, 70); tone(110, .6, .35, 0, 'sine', 35); },
+  win: () => [0, 4, 7, 12].forEach((s, i) => pluck(523 * 2 ** (s / 12), .1, i * .06)), big: () => [0, 4, 7, 12, 16, 19, 24].forEach((s, i) => pluck(392 * 2 ** (s / 12), .12, i * .09)), lose: () => tone(220, .2, .09, 0, 'triangle', 130), zap: () => { tone(1800, .35, .12, 0, 'sawtooth', 90); noise(.4, .3, 'highpass', 2400, 500); }, boom: () => { noise(.9, .7, 'lowpass', 1400, 70); tone(110, .6, .35, 0, 'sine', 35); },
 };
 export function sfx(name, arg) { if (!store.state.set.sound) return; try { if (!ac) { ac = new AudioContext(); bus = ac.createGain(); bus.gain.value = .8; bus.connect(ac.destination); } if (ac.state === 'suspended') ac.resume(); SOUNDS[name](arg); } catch { /* no audio on this device */ } }
 
