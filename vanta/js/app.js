@@ -8,7 +8,10 @@ import { rank, ready, onReward, taskText } from './vip.js';
 import { rewardsPage, rankUp, span } from './rewards.js';
 
 const app = $('#app'), rail = $('#rail'), shade = $('#shade'), narrow = matchMedia('(max-width:980px)');
-let leave = null;
+let leave = null, engine = null, ticket = 0;
+/** The 3D engine is only fetched when a game needs it, or once the lobby is idle. */
+const load3d = () => engine ||= Promise.all([import('./3d/index.js'), document.fonts?.load('900 40px Archivo')]).then(([m]) => m).catch(e => { engine = null; throw e; });
+(window.requestIdleCallback || (f => setTimeout(f, 1500)))(() => load3d().catch(() => {}));
 const go = hash => { drawer(false); if (location.hash === hash) route(); else location.hash = hash; };
 function drawer(on) { if (!narrow.matches && on) return; rail.classList.toggle('open', on); shade.hidden = !on; if (on) $('button', rail).focus(); }
 shade.addEventListener('click', () => drawer(false)); addEventListener('keydown', e => { if (e.key === 'Escape') drawer(false); if (!$('dialog[open]') && ((e.key === 'k' && (e.ctrlKey || e.metaKey)) || (e.key === '/' && !/INPUT|SELECT/.test(e.target.tagName)))) { e.preventDefault(); search(); } });
@@ -42,10 +45,13 @@ store.on(() => { purse(); me(); }); purse(); me();
 $('#foot').append(h('div', h('div', h('b', h('i', '18+'), 'Play for fun'), h('p', 'Vanta uses free credits only. They have no cash value, and nothing here can be bought or won. If gambling is causing you harm, ', h('a', { href: 'https://www.gamcare.org.uk/', rel: 'noopener' }, 'GamCare'), ' offers free, confidential support in the UK.')), h('p', 'Fifteen original games, all provably fair.')));
 let hour = 1; setInterval(() => { if (session.rounds && Date.now() - session.since > hour * 36e5) { toast(`You’ve been playing for ${hour} hour${hour > 1 ? 's' : ''}. Good time for a break?`); hour++; } }, 3e4);
 
-function route() {
+async function route() {
+  const mine = ++ticket;
   leave?.(); leave = null; $('dialog[open]')?.close(); $('#main').replaceChildren(); scrollTo(0, 0); drawer(false);
   const [path, sub] = location.hash.replace(/^#\/?/, '').split('/'), g = byId[path], tab = ['originals', 'tables'].includes(path) ? path : 'lobby';
-  const prizes = path === 'rewards'; leave = g ? gamePage(g, sub) : prizes ? rewardsPage() : lobby(tab);
+  const prizes = path === 'rewards'; if (!g) leave = prizes ? rewardsPage() : lobby(tab);
   document.title = (g ? g.name + ' | ' : prizes ? 'Rewards | ' : '') + 'Vanta Casino'; const on = g ? (sub ? 'tables' : g.id) : prizes ? 'rewards' : tab === 'lobby' ? 'home' : tab; rail.querySelectorAll('[data-id]').forEach(b => { b.classList.toggle('on', b.dataset.id === on); b.dataset.id === on ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'); }); duo.forEach((b, i) => b.classList.toggle('on', (on === 'tables') === !!i)); $('[data-dock=casino]').classList.toggle('on', !g && !prizes); $('[data-dock=rewards]').classList.toggle('on', prizes);
+  if (!g) return; const wait = h('div.loading', h('img', { src: 'img/logo.svg', alt: '' }), h('p', `Setting up ${g.name}`)); $('#main').append(wait);
+  try { const V = await load3d(); if (mine !== ticket) return; wait.remove(); leave = gamePage(g, sub, V); } catch (e) { if (mine === ticket) fill(wait, h('p', 'The game didn’t load. Check your connection.'), h('button.btn.red', { type: 'button', onclick: route }, 'Try again')); console.error(e); }
 }
 addEventListener('hashchange', route); route();

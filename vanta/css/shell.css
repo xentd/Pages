@@ -169,7 +169,7 @@ dialog.wide{width:min(760px,calc(100vw - 24px))}dialog::backdrop{background:#050
   .dock{position:fixed;inset:auto 0 0;z-index:32;display:grid;grid-template-columns:repeat(5,1fr);background:#0d0d10f5;border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom));backdrop-filter:blur(16px)}
   .dock button{display:grid;justify-items:center;gap:3px;padding:6px 0;font-size:12.500px;font-weight:650;color:var(--mute);border-radius:9px}.dock button.on{color:#fff}.dock button.on .i{color:var(--red)}
   .dock .dot .i{filter:drop-shadow(0 0 6px var(--red));color:var(--red)}.search kbd{display:none}.search input{padding-right:16px}.claims{grid-template-columns:1fr}.claim{grid-template-columns:1fr auto}.claim header,.claim p{grid-column:1/-1}.claim p{min-height:0}
-  .foot{padding-bottom:74px}.toasts{right:16px;left:16px;bottom:86px;justify-items:center}
+  .foot{padding-bottom:74px}.toasts{right:12px;left:12px;top:calc(8px + env(safe-area-inset-top));bottom:auto;justify-items:center}
 }
 @media (max-width:640px){
   .search .btn span{display:none}.search .btn{padding:0 15px}.wins{display:block;padding:11px 0 11px 13px;margin-bottom:16px}.wins>div{margin-top:9px}.vip{padding:20px;gap:8px}.vip>.medal{width:120px;height:110px;margin:0}.vip h1{font-size:36px;margin-bottom:12px}.tasks{grid-template-columns:1fr}.count{margin-left:0}.tile .rtp,.tile .new{top:5px;padding:1px 5px}.tile .rtp{left:5px}.tile .new{right:5px}

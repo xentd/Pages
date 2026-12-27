@@ -1,6 +1,7 @@
 // Chips on a betting layout, shared by roulette and baccarat.
 import { store, cents } from '../store.js';
-import { h, sfx, money, short } from '../ui.js';
+import { h, money, short } from '../ui.js';
+import { sfx } from '../sound.js';
 const colour = v => v >= 5000 ? 'gold' : v >= 1000 ? 'purple' : v >= 500 ? 'green' : v >= 100 ? 'red' : 'blue';
 export const chipFor = v => `img/chip-${colour(v)}.webp`;
 export function spots(c, onchange) {

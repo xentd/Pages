@@ -1,5 +1,6 @@
 import { store } from './store.js';
-import { $, h, fill, icon, money, val, coin, toast, dialog, sfx } from './ui.js';
+import { $, h, fill, icon, money, val, coin, toast, dialog } from './ui.js';
+import { sfx } from './sound.js';
 import { byId } from './games/index.js';
 import * as V from './vip.js';
 
@@ -12,7 +13,7 @@ export function taskCard(t) {
   const g = byId[t.g], act = t.state === 'ready' ? h('button.btn.cash', { type: 'button', onclick: () => paid(V.claimTask(t)) }, 'Claim') : t.state === 'claimed' ? h('span.done', 'Claimed') : h('a.btn', { href: '#/' + g.id }, 'Play');
   return h('article.task.' + t.state, { style: `--glow:${g.glow}` }, h('img', { src: `img/${g.id}.webp`, alt: '' }), h('div', h('b', g.name), h('p', `Win ${t.x}× or more`), h('span.val', coin(), money(t.prize))), act);
 }
-export function rankUp(r) {
+export function rankUp(r) { sfx('rankup');
   dialog('Rank up', 'crown', [h('div.rankup', medal(r), h('h3', `You reached ${r.name}`), h('p', `Your daily credits are now ${money(r.daily)} and your rakeback is ${r.rake}%.`)), h('button.btn.red', { type: 'button', style: 'height:50px', onclick: () => { paid(V.claimRank()); $('dialog[open]')?.close(); } }, `Collect ${money(V.rankPrize())} credits`)]);
 }
 export function rewardsPage() {

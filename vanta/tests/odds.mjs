@@ -2,6 +2,7 @@
 import { createHash, createHmac } from 'node:crypto';
 import assert from 'node:assert/strict';
 import * as E from '../js/engine.js';
+import { Round, advise, DECKS, MAX_HANDS } from '../js/blackjack.js';
 
 for (const s of ['', 'abc', 'x'.repeat(55), 'y'.repeat(56), 'z'.repeat(64), 'q'.repeat(300)]) assert.equal(E.sha256hex(s), createHash('sha256').update(s).digest('hex'));
 for (const k of ['k', 'k'.repeat(64), 'k'.repeat(100)]) assert.equal(Buffer.from(E.hmac(k, 'client:1:0')).toString('hex'), createHmac('sha256', k).update('client:1:0').digest('hex'));
@@ -30,25 +31,15 @@ for (const key of ['7', '0', 'red', 'black', 'odd', 'even', 'low', 'high', 'd1',
 { const N = 4e6, s = { player: 0, banker: 0, tie: 0 }; const nx = () => E.card(Math.random); for (let i = 0; i < N; i++) { const r = E.baccarat(nx); for (const side in s) s[side] += E.baccaratPays(side, r.winner); }
   for (const side in s) show(`Baccarat, ${side} (simulated)`, s[side] / N); }
 
-{ // Blackjack with textbook play: dealer stands on 17, 3:2, double any two cards, split once
-  const nx = () => E.card(Math.random), V = c => c.r === 1 ? 11 : Math.min(10, c.r);
-  const act = (hand, up, first, canSplit) => {
-    const { total: t, soft } = E.bjValue(hand);
-    if (canSplit && V(hand[0]) === V(hand[1])) { const v = V(hand[0]); if (v === 11 || v === 8) return 'P'; if ((v === 2 || v === 3 || v === 7) && up <= 7) return 'P'; if (v === 6 && up <= 6) return 'P'; if (v === 9 && up !== 7 && up < 10) return 'P'; if (v === 4 && (up === 5 || up === 6)) return 'P'; }
-    if (soft) { if (t >= 19) return 'S'; if (t === 18) { if (first && up >= 3 && up <= 6) return 'D'; return up <= 8 ? 'S' : 'H'; } if (first && ((t === 17 && up >= 3 && up <= 6) || ((t === 15 || t === 16) && up >= 4 && up <= 6) || (t <= 14 && (up === 5 || up === 6)))) return 'D'; return 'H'; }
-    if (t >= 17) return 'S'; if (t >= 13) return up <= 6 ? 'S' : 'H'; if (t === 12) return up >= 4 && up <= 6 ? 'S' : 'H';
-    if (first && (t === 11 && up <= 10 || t === 10 && up <= 9 || t === 9 && up >= 3 && up <= 6)) return 'D'; return 'H';
-  };
-  let net = 0; const N = 4e6;
+{ // Blackjack: the real rules engine, played by the book, with every rule checked as it goes
+  const N = 6e6, kinds = {}; let net = 0, offers = 0, insured = 0, most = 0;
   for (let i = 0; i < N; i++) {
-    const me = [nx(), nx()], de = [nx(), nx()], up = V(de[0]);
-    if (E.isBlackjack(me) || E.isBlackjack(de)) { net += E.isBlackjack(me) ? (E.isBlackjack(de) ? 0 : 1.5) : -1; continue; }
-    let hands = [{ c: me, b: 1 }]; if (act(me, up, true, true) === 'P') hands = me.map(c => ({ c: [c, nx()], b: 1, aces: c.r === 1 }));
-    for (const x of hands) { if (x.aces) continue; for (;;) { const a = act(x.c, up, x.c.length === 2, false); if (a === 'S') break; x.c.push(nx()); if (a === 'D') { x.b = 2; break; } if (E.bjValue(x.c).total >= 21) break; } }
-    if (hands.some(x => E.bjValue(x.c).total <= 21)) while (E.bjValue(de).total < 17) de.push(nx());
-    const D = E.bjValue(de).total; for (const x of hands) { const t = E.bjValue(x.c).total; net += t > 21 ? -x.b : D > 21 || t > D ? x.b : t === D ? 0 : -x.b; }
+    const g = new Round(Math.random, 1); if (g.phase === 'insure') { offers++; insured += g.dealerNatural ? 2 : -1; } for (let k = 0; g.phase !== 'over'; k++) { const a = advise(g); assert(g.can(a) && k < 60); g.move(a); }
+    net += g.back - g.insured; for (const h of g.hands) { net -= h.bet; const v = E.bjValue(h.cards).total; kinds[h.res] = (kinds[h.res] || 0) + 1; assert.equal(h.res === 'bust', v > 21); if (h.aces) assert.equal(h.cards.length, 2); if (h.res === 'blackjack') assert(!h.split && h.cards.length === 2); if (h.doubled) assert.equal(h.cards.length, 3); }
+    const d = E.bjValue(g.dealer).total; most = Math.max(most, g.hands.length); if (g.dealer.length > 2) assert(E.bjValue(g.dealer.slice(0, -1)).total < 17 && d >= 17); else assert(d >= 17 || g.hands.every(h => ['bust', 'blackjack'].includes(h.res)));
   }
-  show('Blackjack (simulated)', 1 + net / N);
+  assert.equal(most, MAX_HANDS); const edge = -net / N; assert(edge > .002 && edge < .006, String(edge)); show('Blackjack (simulated)', 1 - edge); show('Blackjack insurance', 1 + insured / offers);
+  const seen = new Map(), g = new Round(Math.random, 1); while (g.left > 0) { const c = g.draw(), k = c.r + '-' + c.s; seen.set(k, (seen.get(k) || 0) + 1); } [...g.dealer, ...g.hands[0].cards].forEach(c => { const k = c.r + '-' + c.s; seen.set(k, (seen.get(k) || 0) + 1); }); assert.equal(seen.size, 52); for (const n of seen.values()) assert.equal(n, DECKS); console.log('The shoe holds exactly six of every card');
 }
 { const t = performance.now(); let s = 0; for (let i = 0; i < 20000; i++) s += E.stream('server', 'client', i)(); assert(Math.abs(s / 20000 - .5) < .01); console.log('stream', ((performance.now() - t) / 20).toFixed(0), 'µs per round'); }
 console.log('All checks passed');
