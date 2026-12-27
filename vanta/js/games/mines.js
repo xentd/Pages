@@ -1,5 +1,5 @@
 import { minesMult, sample } from '../engine.js';
-import { h, field, range, times, money, figures } from '../ui.js';
+import { h, field, range, times, amt, figures } from '../ui.js';
 import { sfx } from '../sound.js';
 import { board } from './board.js';
 export default {
@@ -10,7 +10,7 @@ export default {
     let n = 3, R = null, bombs, got = new Set(); const { S, T, pads, cells } = board(c, { cols: 5, rows: 5, face: '#6a4dff', live: '#7a5cff', open: '#1c1030', base: '#1a0a22', trim: '#ff3d63' }, i => `Tile ${i + 1}`, i => open(i)), [trio, set] = figures('Next gem pays', 'Safe chance', 'Gems left'); c.scene.append(h('div.lay', S.el, trio));
     const [rng, out] = range(1, 24, n, v => { if (R) return; n = v; sfx('notch'); info(); }), rand = h('button.btn', { type: 'button', disabled: true, onclick: () => { const free = pads.map((_, i) => i).filter(i => !got.has(i)); open(free[Math.random() * free.length | 0]); } }, 'Pick a random tile');
     const info = () => { const f = R ? got.size : 0, l = 25 - n - f; set(l ? times(minesMult(n, f + 1)) : 'All found', (l / (25 - f) * 100).toFixed(1) + '%', l); }, name = (i, k) => pads[i].setAttribute('aria-label', `Tile ${i + 1}, ${k}`);
-    const label = () => got.size ? c.main('Cash out ' + money(Math.round(R.bet * minesMult(n, got.size) * 100) / 100), { cash: true }) : c.main('Pick a tile', { disabled: true });
+    const label = () => got.size ? c.main('Cash out ' + amt(Math.round(R.bet * minesMult(n, got.size) * 100) / 100), { cash: true }) : c.main('Pick a tile', { disabled: true });
     function end(pay, hit) {
       const r = R; R = null; rand.disabled = true; pads.forEach((b, i) => { b.disabled = true; if (!got.has(i) && i !== hit) { const k = bombs.has(i) ? 'mine' : 'gem'; name(i, k); cells[i].show(k, { dim: true, wait: hit == null ? 60 + i * 8 : 260 + i * 10 }); } }); T.edge(pay && got.size ? '#1fe08a' : '#ff2b47');
       c.trail(pay ? times(pay / r.bet) : 'Mine', pay && 'w'); c.finish(r, pay, pay ? !got.size ? 'Left before picking, bet returned' : `${got.size} gem${got.size > 1 ? 's' : ''} with ${n} mine${n > 1 ? 's' : ''}` : `Hit a mine after ${got.size} gem${got.size === 1 ? '' : 's'}`, { mute: hit != null }); c.lock(false); c.main('Bet'); info();

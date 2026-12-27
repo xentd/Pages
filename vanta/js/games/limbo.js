@@ -12,7 +12,7 @@ export default {
     return {
       opts: [field('Target multiplier', inp), quick], lock: on => { inp.disabled = on; [...quick.children].forEach(b => { b.disabled = on; }); },
       async primary() {
-        const r = c.open(); if (!r) return null; c.lock(true); sfx('bet'); sfx('rise'); const p = curvePoint(r.rnd), win = p >= t; V.go(); let q = 0; await S.tween(calm() ? 1 : c.auto ? 420 : 820, x => { say(Math.max(1, p ** x ** .8)); const k = Math.floor(x * 12); if (k !== q) { q = k; sfx('tick', x); } }, x => x);
+        const r = await c.open(undefined, { t }); if (!r) return null; c.lock(true); sfx('bet'); sfx('rise'); const p = curvePoint(r.rnd), win = p >= t; V.go(); let q = 0; await S.tween(calm() ? 1 : c.auto ? 420 : 820, x => { say(Math.max(1, p ** x ** .8)); const k = Math.floor(x * 12); if (k !== q) { q = k; sfx('tick', x); } }, x => x);
         say(p, win ? 'w' : 'l'); put(null, null, times(p)); V.stop(win); c.trail(times(p), win && 'w'); const out = c.finish(r, win ? r.bet * t : 0, `Reached ${times(p)}, target ${times(t)}`); c.lock(false); return out;
       },
     };

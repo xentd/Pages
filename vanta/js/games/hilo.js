@@ -1,5 +1,5 @@
 import { hilo as H, card } from '../engine.js';
-import { h, icon, times, money, cardText, cardName, figures } from '../ui.js';
+import { h, icon, times, amt, cardText, cardName, figures } from '../ui.js';
 import { sfx } from '../sound.js';
 export default {
   id: 'hilo', name: 'HiLo', edge: '1.00%', rtp: '99%', glow: '#0bb3c9', felt: true, size: 'two',
@@ -11,8 +11,8 @@ export default {
     T.print(2.0, 2.75, (g, w, h2) => { g.strokeStyle = '#ffffff50'; g.lineWidth = 12; g.setLineDash([40, 26]); g.beginPath(); g.roundRect(14, 14, w - 28, h2 - 28, 90); g.stroke(); }, -.98, -.36);
     const spot = { x: -.98, y: .015, z: -.36, s: 1.82, r: 0 }, row = (i, k) => ({ x: (i - (k - 1) / 2) * .47, y: .015 + i * .004, z: 1.7, s: .56, r: 0 });
     const paint = () => {
-      set(times(m), n, R ? money(Math.floor(R.bet * m * 100) / 100) : '0'); if (!R) return c.main('Bet'); const o = H.options(cur.r);
-      c.moves([...o.map(o => h('button.btn.guess.' + o.key, { type: 'button', disabled: busy, onclick: () => guess(o) }, icon({ high: 'up', low: 'down', same: 'equal' }[o.key]), h('span', h('b', o.label), h('small', `${(o.n / 13 * 100).toFixed(0)}%, ${times(m * H.step(o.n))}`)))), h('button.btn.cash.full', { type: 'button', disabled: busy || !n, onclick: () => cash() }, n ? 'Cash out ' + money(Math.floor(R.bet * m * 100) / 100) : 'Higher or lower?')]);
+      set(times(m), n, R ? amt(Math.floor(R.bet * m * 100) / 100) : '0'); if (!R) return c.main('Bet'); const o = H.options(cur.r);
+      c.moves([...o.map(o => h('button.btn.guess.' + o.key, { type: 'button', disabled: busy, onclick: () => guess(o) }, icon({ high: 'up', low: 'down', same: 'equal' }[o.key]), h('span', h('b', o.label), h('small', `${(o.n / 13 * 100).toFixed(0)}%, ${times(m * H.step(o.n))}`)))), h('button.btn.cash.full', { type: 'button', disabled: busy || !n, onclick: () => cash() }, n ? 'Cash out ' + amt(Math.floor(R.bet * m * 100) / 100) : 'Higher or lower?')]);
     };
     const shelve = () => { if (face) past.push(face); while (past.length > 9) { const k = past.shift(); T.live.delete(k); S.scene.remove(k); } past.forEach((k, i) => T.move(k, row(i, past.length), 280)); };
     const end = pay => { const r = R; R = null; c.trail(pay ? times(pay / r.bet) : 'Miss', pay && 'w'); if (pay && n) T.spark(-.98, -.36); c.finish(r, pay, pay ? !n ? 'Left before guessing, bet returned' : `${n} right in a row` : `Wrong on guess ${n + 1}, the card was ${cardText(cur)}`); c.lock(false); paint(); }, cash = () => { if (R && n && !busy) { sfx('cash'); end(R.bet * m); } };
