@@ -1,0 +1,58 @@
+/* The tables: the same games with their own look and limits. The server enforces these, so they live with the rules. */
+export const TABLES = [
+  {
+    id: 'noir',
+    look: 'noir',
+    game: 'blackjack',
+    name: 'Blackjack Noir',
+    min: 10,
+    max: 2500,
+    note: 'Dealer stands on 17',
+  },
+  {
+    id: 'emerald',
+    look: 'emerald',
+    game: 'blackjack',
+    name: 'Blackjack Emerald',
+    min: 50,
+    max: 5000,
+    note: 'Dealer stands on 17',
+  },
+  {
+    id: 'ruby',
+    look: 'ruby',
+    game: 'blackjack',
+    name: 'Blackjack Ruby',
+    min: 100,
+    max: 25000,
+    note: 'Dealer stands on 17',
+  },
+  {
+    id: 'roulette',
+    look: 'royale',
+    game: 'roulette',
+    name: 'Vanta Roulette',
+    min: 10,
+    max: 10000,
+    note: 'European, single zero',
+  },
+  {
+    id: 'baccarat',
+    look: 'bacroyale',
+    game: 'baccarat',
+    name: 'Baccarat Royale',
+    min: 10,
+    max: 25000,
+    note: 'Third-card rules, 8 to 1 tie',
+  },
+  {
+    id: 'sapphire',
+    look: 'sapphire',
+    game: 'blackjack',
+    name: 'Blackjack Sapphire',
+    min: 500,
+    max: 100000,
+    note: 'High limits',
+  },
+];
+export const tableById = Object.fromEntries(TABLES.map(t => [t.id, t]));

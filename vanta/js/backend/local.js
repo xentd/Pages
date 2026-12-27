@@ -1,0 +1,508 @@
+/* Vanta without a server: the same calls, rules and safer-play controls, kept in this browser. Good for a demo and
+   nothing more, because anyone can edit what their own browser has saved. */
+import { ApiError } from './error.js';
+import { randomSeed, sha256hex } from '../core/engine.js';
+import { check, publicView, replay, RuleError, RULES } from '../core/games.js';
+import { COINS, coinById } from '../core/coins.js';
+import { tableById } from '../core/catalog.js';
+import { DAY, RAKE_UNIT, rakeback, rankFor, rankPrize, tasksFor, tasksWon, weekOf } from '../core/rewards.js';
+import {
+  BREAKS,
+  COOLING,
+  EXCLUSIONS,
+  HOUR,
+  LIMITS,
+  PERIODS,
+  POLICY,
+  REMINDERS,
+  SESSION_GAP,
+  breaks,
+  changeLimit,
+  inForce,
+} from '../core/safer.js';
+
+const KEY = 'vanta-2';
+const START = Object.fromEntries(COINS.map(c => [c.sym, c.start * 100]));
+const word = () => randomSeed().slice(0, 12);
+const refuse = (message, info) => {
+  throw new ApiError(message, { status: 400, ...info });
+};
+const fresh = () => ({
+  coin: 'usdt',
+  cash: { ...START },
+  seed: { server: randomSeed(), client: word(), nonce: 0, next: randomSeed() },
+  old: [],
+  open: [],
+  bets: [],
+  lines: [],
+  id: 0,
+  favs: [],
+  wagered: 0,
+  rake: 0,
+  claimed: 0,
+  daily: 0,
+  week: 0,
+  tasks: {},
+  totals: {},
+  hours: {},
+  visits: [],
+  limits: {},
+  remind: 60,
+  breakUntil: 0,
+  excluded: false,
+  excludedUntil: 0,
+  backAt: null,
+  topped: 0,
+});
+/** Brings over a wallet saved by the first version of Vanta. */
+function older() {
+  const o = JSON.parse(localStorage.getItem('vanta-1') || 'null');
+  if (!o?.server) return null;
+  const s = fresh();
+  for (const c of COINS)
+    s.cash[c.sym] = Math.max(0, Math.round((c.id === o.coin ? o.balance + (o.open || 0) : o.purse?.[c.id] || 0) * 100));
+  return Object.assign(s, {
+    coin: o.coin,
+    favs: o.favs || [],
+    wagered: Math.round((o.wagered || 0) * 100),
+    rake: Math.round((o.rake || 0) * 100 * RAKE_UNIT),
+    claimed: o.rank || 0,
+    daily: o.daily || 0,
+    topped: Object.values(s.cash).reduce((a, b) => a + b, 0) - 1000000,
+  });
+}
+let s;
+try {
+  s = { ...fresh(), ...(JSON.parse(localStorage.getItem(KEY)) || older()) };
+} catch {
+  s = fresh(); // private mode, or a damaged save
+}
+const save = () => {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    /* full or blocked: play on without saving */
+  }
+};
+
+const now = () => Date.now();
+const coinOf = id => coinById[String(id).toLowerCase()]?.sym || refuse('Choose a coin');
+function move(kind, asset, amount, ref) {
+  if (!amount) return;
+  if ((s.cash[asset] || 0) + amount < 0) refuse('Not enough balance for that bet', { funds: true });
+  s.cash[asset] = (s.cash[asset] || 0) + amount;
+  s.lines.unshift({ id: ++s.id, kind, coin: asset, amount, after: s.cash[asset], t: now(), ref });
+  s.lines.length = Math.min(s.lines.length, 1000);
+}
+function week() {
+  if (s.week !== weekOf()) Object.assign(s, { week: weekOf(), tasks: {} });
+  return s.week;
+}
+const wallet = () => ({
+  balances: { ...s.cash },
+  race: null,
+  wagered: s.wagered,
+  rake: s.rake,
+  claimed: s.claimed,
+  daily: s.daily,
+  week: week(),
+  tasks: { ...s.tasks },
+  topped: s.topped,
+});
+const fair = () => ({
+  hash: sha256hex(s.seed.server),
+  client: s.seed.client,
+  nonce: s.seed.nonce,
+  next: sha256hex(s.seed.next),
+  old: s.old,
+});
+
+// ---- safer play ----
+const used = period => {
+  const from = Math.floor((now() - PERIODS[period][1]) / HOUR);
+  return Object.entries(s.hours).reduce(
+    (a, [h, v]) => (h > from ? { stake: a.stake + v[0], paid: a.paid + v[1], deposit: 0 } : a),
+    { stake: 0, paid: 0, deposit: 0 },
+  );
+};
+function spend(stake, paid) {
+  const h = (s.hours[Math.floor(now() / HOUR)] ||= [0, 0]);
+  h[0] += stake;
+  h[1] += paid;
+}
+function visit() {
+  const v = s.visits[0];
+  if (v && now() - v.last < SESSION_GAP) {
+    v.last = now();
+    return v;
+  }
+  s.visits.unshift({ id: ++s.id, started: now(), last: now(), rounds: 0, staked: 0, paid: 0, reminded: now() });
+  s.visits.length = Math.min(s.visits.length, 200);
+  return s.visits[0];
+}
+function allowed() {
+  if (s.excluded)
+    refuse(
+      s.excludedUntil > now()
+        ? 'You’ve excluded yourself from playing'
+        : 'Your self-exclusion is still on. You can end it in Safer play',
+      { safer: true },
+    );
+  if (s.breakUntil > now()) refuse('You’re taking a break from playing', { safer: true });
+}
+function allowPlay(stake, inRound) {
+  if (!inRound) {
+    allowed();
+    const v = visit();
+    if (s.remind && now() - v.reminded >= s.remind * 6e4)
+      refuse('Time for your reminder', {
+        remind: { minutes: Math.round((now() - v.started) / 6e4), rounds: v.rounds, staked: v.staked, paid: v.paid },
+      });
+  }
+  for (const [id, l] of Object.entries(s.limits)) {
+    const [kind, period] = id.split(':');
+    const text = breaks(kind, period, inForce(l, now()), used(period), stake);
+    if (text) refuse(text, { limit: true });
+  }
+}
+const controls = () => ({
+  limits: Object.entries(s.limits)
+    .map(([id, l]) => {
+      const [kind, period] = id.split(':');
+      const n = used(period);
+      return {
+        kind,
+        period,
+        amount: inForce(l, now()),
+        ...(l.pendingAt > now() && { pending: l.pending, pendingAt: l.pendingAt }),
+        used: kind === 'loss' ? Math.max(0, n.stake - n.paid) : n[kind],
+      };
+    })
+    .filter(l => l.amount !== null || l.pendingAt),
+  remind: s.remind,
+  breakUntil: s.breakUntil > now() ? s.breakUntil : 0,
+  excluded: s.excluded,
+  excludedUntil: s.excludedUntil,
+  backAt: s.backAt,
+});
+
+// ---- rounds ----
+const rebuild = r =>
+  replay({
+    game: r.game,
+    params: r.params,
+    stake: r.bet,
+    server: s.seed.server,
+    client: r.client,
+    nonce: r.nonce,
+    moves: r.moves,
+  });
+const describe = (r, g) => ({
+  code: r.code,
+  game: r.game,
+  table: r.table,
+  race: false,
+  coin: r.coin,
+  bet: r.bet,
+  params: r.params,
+  nonce: r.nonce,
+  client: r.client,
+  hash: r.hash,
+  step: r.moves.length,
+  t: r.t,
+  ...publicView(g),
+  ...(g.over && { moves: r.moves }),
+  ...(r.ends && !g.over && { elapsed: now() - r.t }),
+});
+const answers = new Map(); // finished rounds, for a request that arrives twice
+function settle(r, g) {
+  s.open = s.open.filter(x => x.code !== r.code);
+  move('settle', r.coin, g.pay, r.code);
+  spend(0, g.pay);
+  const v = visit();
+  v.rounds++;
+  v.staked += g.staked;
+  v.paid += g.pay;
+  const t = (s.totals[r.game] ||= { game: r.game, rounds: 0, staked: 0, paid: 0, won: 0, best: 0, top: 0 });
+  t.rounds++;
+  t.staked += g.staked;
+  t.paid += g.pay;
+  t.won += g.pay > g.staked ? 1 : 0;
+  t.best = Math.max(t.best, g.pay / g.staked);
+  t.top = Math.max(t.top, g.pay - g.staked);
+  s.rake += rakeback(g.staked, s.wagered);
+  s.wagered += g.staked;
+  week();
+  for (const x of tasksWon(s.week, { game: r.game, stake: g.staked, pay: g.pay })) s.tasks[x.key] ||= 'ready';
+  s.bets.unshift({
+    i: ++s.id,
+    id: r.code,
+    g: r.game,
+    table: r.table,
+    race: false,
+    b: g.staked,
+    first: r.bet,
+    p: g.pay,
+    t: now(),
+    n: r.nonce,
+    h: r.hash,
+    c: r.client,
+    k: r.coin.toLowerCase(),
+    note: g.note,
+    params: r.params,
+    moves: r.moves,
+  });
+  s.bets.length = Math.min(s.bets.length, 500);
+  const d = describe(r, g);
+  answers.set(r.code, d);
+  return d;
+}
+function play(b) {
+  const c = check(b.game, b.params, b.bet);
+  const table = b.table ? tableById[b.table] : null;
+  if (table && (c.stake < table.min * 100 || c.stake > table.max * 100))
+    refuse(`Bets at this table are $${table.min} to $${table.max}`);
+  if (s.open.some(r => r.game === b.game)) refuse('You have a round open in this game', { open: true });
+  const coin = coinOf(b.coin);
+  allowPlay(c.stake);
+  const code = randomSeed().slice(0, 12).toUpperCase();
+  move('bet', coin, -c.stake, code);
+  spend(c.stake, 0);
+  const r = {
+    code,
+    game: b.game,
+    table: table?.id ?? null,
+    coin,
+    bet: c.stake,
+    params: c.params,
+    moves: [],
+    nonce: ++s.seed.nonce,
+    client: s.seed.client,
+    hash: sha256hex(s.seed.server),
+    t: now(),
+  };
+  const g = rebuild(r);
+  if (g.over) return settle(r, g);
+  if (g.endsAt) r.ends = r.t + g.endsAt;
+  s.open.push(r);
+  return describe(r, g);
+}
+function step(b) {
+  const r = s.open.find(x => x.code === b.code);
+  if (!r) return answers.get(b.code) || refuse('That round doesn’t exist');
+  const g = rebuild(r);
+  if (b.step !== r.moves.length) return describe(r, g);
+  const m = RULES[r.game].timed ? { a: b.move?.a, at: now() - r.t } : b.move;
+  const cost = g.cost(m);
+  if (cost) {
+    allowPlay(cost, true);
+    move('raise', r.coin, -cost, r.code);
+    spend(cost, 0);
+  }
+  g.move(m);
+  r.moves.push(m);
+  return g.over ? settle(r, g) : describe(r, g);
+}
+const waiting = new Map();
+async function wait(b) {
+  const find = () => s.open.find(x => x.code === b.code);
+  let r = find();
+  if (r?.ends) {
+    if (r.ends > now())
+      await new Promise(f => {
+        const t = setTimeout(f, Math.min(r.ends - now() + 1, 25000));
+        waiting.set(r.code, () => (clearTimeout(t), f()));
+      });
+    waiting.delete(r.code);
+    r = find();
+    if (r && r.ends <= now()) return step({ code: r.code, step: 0, move: { a: 'end' } });
+  }
+  return r ? describe(r, rebuild(r)) : answers.get(b.code) || refuse('That round doesn’t exist');
+}
+/** Rounds with a clock carry on while the page is closed, so they settle when it comes back. */
+for (const r of [...s.open]) {
+  try {
+    if (r.ends && r.ends <= now()) step({ code: r.code, step: 0, move: { a: 'end' } });
+    else rebuild(r);
+  } catch {
+    s.open = s.open.filter(x => x !== r); // saved by an older version: hand the stake back
+    move('bet returned', r.coin, r.bet, r.code);
+  }
+}
+
+// ---- the calls ----
+const page = (list, before, max) => {
+  const l = list.filter(x => !before || (x.i || x.id) < +before).slice(0, max);
+  return { list: l, more: l.length === max ? l.at(-1).i || l.at(-1).id : null };
+};
+const GET = {
+  start: () => ({
+    me: {
+      name: null,
+      role: 'player',
+      coin: s.coin,
+      favs: s.favs,
+      wallet: wallet(),
+      open: s.open.map(r => describe(r, rebuild(r))),
+      fair: fair(),
+      safer: controls(),
+      policy: POLICY.demo,
+    },
+  }),
+  bets: x =>
+    page(
+      s.bets
+        .filter(b => (!x.game || b.g === x.game) && (x.only !== 'wins' || b.p > b.b))
+        .map(b => ({ ...b, sealed: !s.old.some(o => o.hash === b.h) })),
+      x.before,
+      40,
+    ),
+  overview: () => {
+    const days = {};
+    for (const [h, v] of Object.entries(s.hours)) {
+      if (h * HOUR < now() - 30 * DAY) continue;
+      const d = (days[new Date(h * HOUR).toISOString().slice(0, 10)] ||= { staked: 0, paid: 0 });
+      d.staked += v[0];
+      d.paid += v[1];
+    }
+    return {
+      games: Object.values(s.totals).sort((a, b) => b.staked - a.staked),
+      days,
+      paidIn: null,
+      paidOut: null,
+      rewards: null,
+    };
+  },
+  visits: x => page(s.visits, x.before, 30),
+  transactions: x =>
+    page(
+      s.lines.filter(l => !x.only || (x.only === 'bets') === ['bet', 'raise', 'settle'].includes(l.kind)),
+      x.before,
+      40,
+    ),
+  safer: controls,
+};
+const POST = {
+  play: b => ({ round: play(b), wallet: wallet() }),
+  move: b => {
+    const round = step(b);
+    if (round.over) waiting.get(b.code)?.();
+    return { round, wallet: wallet() };
+  },
+  wait: async b => ({ round: await wait(b), wallet: wallet() }),
+  rotate(b) {
+    if (s.open.length) refuse('Finish your open games first');
+    s.old.unshift({ hash: sha256hex(s.seed.server), server: s.seed.server, client: s.seed.client, bets: s.seed.nonce });
+    s.old.length = Math.min(s.old.length, 30);
+    s.seed = {
+      server: s.seed.next,
+      client:
+        String(b.client || '')
+          .trim()
+          .slice(0, 40) || word(),
+      nonce: 0,
+      next: randomSeed(),
+    };
+    return fair();
+  },
+  claim({ what, key, coin }) {
+    allowed();
+    const asset = coinOf(coin);
+    let amount = 0;
+    if (what === 'daily') {
+      if (now() < s.daily + DAY) refuse('You’ve already had today’s drop');
+      s.daily = now();
+      amount = rankFor(s.wagered).daily;
+    } else if (what === 'rake') {
+      amount = Math.floor(s.rake / RAKE_UNIT);
+      if (amount < 100) refuse('Rakeback can be claimed from $1');
+      s.rake -= amount * RAKE_UNIT;
+    } else if (what === 'rank') {
+      amount = rankPrize(s.wagered, s.claimed) || refuse('There’s no prize waiting');
+      s.claimed = rankFor(s.wagered).i;
+    } else if (what === 'task') {
+      const t = tasksFor(week()).find(x => x.key === key);
+      if (s.tasks[key] !== 'ready' || !t) refuse('That challenge isn’t ready to claim');
+      s.tasks[key] = 'claimed';
+      amount = t.prize;
+    } else if (what === 'refill') {
+      amount = Math.max(
+        0,
+        1000000 - Object.values(s.cash).reduce((a, b) => a + b, 0) - s.open.reduce((a, r) => a + r.bet, 0),
+      );
+      if (!amount) refuse('Your demo wallet is already full');
+    }
+    move(
+      { daily: 'daily drop', rake: 'rakeback', rank: 'rank prize', task: 'challenge', refill: 'demo top-up' }[what],
+      asset,
+      amount,
+    );
+    return { amount, wallet: wallet() };
+  },
+  swap({ from, to, amount }) {
+    const [a, b] = [coinOf(from), coinOf(to)];
+    if (a === b || !Number.isInteger(amount) || amount < 1) refuse('Enter an amount to swap');
+    if (s.cash[a] < amount) refuse('You don’t have that much to swap');
+    move('swap', a, -amount);
+    move('swap', b, amount);
+    return { wallet: wallet() };
+  },
+  prefer(b) {
+    if (b.coin) s.coin = coinOf(b.coin).toLowerCase();
+    if (b.favs) s.favs = b.favs;
+    return {};
+  },
+  'safer/limit'({ kind, period, amount }) {
+    if (!LIMITS[kind] || !PERIODS[period] || kind === 'deposit') refuse('Unknown limit');
+    if (amount !== null && !(Number.isInteger(amount) && amount >= 0)) refuse('Enter an amount in dollars');
+    const id = `${kind}:${period}`;
+    if (s.limits[id] || amount !== null) s.limits[id] = changeLimit(s.limits[id], amount, now());
+    return controls();
+  },
+  'safer/remind': ({ minutes }) => (
+    REMINDERS.includes(minutes) || refuse('Choose one of the reminder times'),
+    (s.remind = minutes),
+    {}
+  ),
+  'safer/seen': () => ((visit().reminded = now()), {}),
+  'safer/break': ({ ms }) => (
+    BREAKS.some(b => b[0] === ms) || refuse('Choose how long'),
+    (s.breakUntil = Math.max(s.breakUntil, now() + ms)),
+    {}
+  ),
+  'safer/exclude': ({ ms }) => (
+    EXCLUSIONS.some(e => e[0] === ms) || refuse('Choose how long'),
+    Object.assign(s, { excluded: true, excludedUntil: Math.max(s.excludedUntil, now() + ms), backAt: null }),
+    {}
+  ),
+  'safer/return'() {
+    if (s.excludedUntil > now()) refuse('Your self-exclusion hasn’t ended yet');
+    if (!s.backAt) s.backAt = now() + COOLING;
+    else if (s.backAt <= now()) Object.assign(s, { excluded: false, backAt: null });
+    else refuse('You can come back once the last day is up');
+    return {};
+  },
+  wipe() {
+    if (s.excluded || s.breakUntil > now()) refuse('You can start over once your break ends');
+    const keep = { limits: s.limits, remind: s.remind, favs: s.favs, hours: s.hours };
+    s = { ...fresh(), ...keep };
+    return {};
+  },
+};
+/** Works on a copy, so a refused call leaves nothing half done. */
+async function run(table, path, arg) {
+  const [name, query] = path.split('?');
+  if (!Object.hasOwn(table, name)) throw new ApiError('This needs a Vanta server', { status: 404 });
+  const before = JSON.stringify(s);
+  try {
+    const out = await table[name](arg || Object.fromEntries(new URLSearchParams(query)));
+    if (table === POST) save();
+    return structuredClone(out);
+  } catch (e) {
+    if (table === POST && name !== 'wait') s = JSON.parse(before);
+    if (e instanceof RuleError) throw new ApiError(e.message, { status: 400 });
+    throw e;
+  }
+}
+addEventListener('pagehide', save);
+export const local = { online: false, get: path => run(GET, path), post: (path, body) => run(POST, path, body || {}) };

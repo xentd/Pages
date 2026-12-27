@@ -1,0 +1,88 @@
+/* A stand-in payment provider for development. It behaves like a real one, with addresses, confirmations, signed webhooks,
+   retries and failures, but it moves nothing. Every address starts with SANDBOX, so none can be mistaken for a real one. */
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { q } from './db.mjs';
+import { config } from './config.mjs';
+import { hmacHex } from './util.mjs';
+
+const SECRET = hmacHex(config.key, 'sandbox webhook');
+const id = n => randomBytes(n).toString('hex');
+const DUE = () => Date.now() + config.sandboxDelay;
+
+/** Every provider offers these four calls. A real one goes in its own file with the same shape. */
+export const sandbox = {
+  name: 'sandbox',
+  book: 'test',
+  createDeposit({ asset, amount }) {
+    const ref = 'dep_' + id(8);
+    const address = `SANDBOX-${asset}-${id(10)}`;
+    q("INSERT INTO sandbox(ref,way,asset,amount,address,state) VALUES(?,'in',?,?,?,'waiting')").run(
+      ref,
+      asset,
+      amount,
+      address,
+    );
+    return { ref, address, until: Date.now() + 36e5 };
+  },
+  createPayout({ asset, amount, address }) {
+    const ref = 'pay_' + id(8);
+    q("INSERT INTO sandbox(ref,way,asset,amount,address,state,due) VALUES(?,'out',?,?,?,'sending',?)").run(
+      ref,
+      asset,
+      amount,
+      address,
+      DUE(),
+    );
+    return { ref };
+  },
+  /** Checks the signature on the exact bytes received, and refuses anything older than five minutes. */
+  readWebhook(headers, raw) {
+    const m = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(headers['vanta-signature'] || '');
+    if (!m || Math.abs(Date.now() - m[1]) > 3e5) return null;
+    if (!timingSafeEqual(Buffer.from(hmacHex(SECRET, `${m[1]}.${raw}`)), Buffer.from(m[2]))) return null;
+    return JSON.parse(raw);
+  },
+  addressOk: a => /^SANDBOX-[A-Za-z0-9-]{4,60}$/.test(a),
+};
+/** Stands in for the player sending the coins. `amount` can differ from what was asked, as it can in real life. */
+export function simulatePayment(ref, amount) {
+  return (
+    q("UPDATE sandbox SET state='paid', paid=?, due=? WHERE ref=? AND way='in' AND state='waiting'").run(
+      amount,
+      DUE(),
+      ref,
+    ).changes === 1
+  );
+}
+
+async function deliver(event, tries = 0) {
+  const raw = JSON.stringify(event);
+  const t = Date.now();
+  try {
+    const r = await fetch(`http://127.0.0.1:${config.port}/api/webhooks/sandbox`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'vanta-signature': `t=${t},v1=${hmacHex(SECRET, `${t}.${raw}`)}` },
+      body: raw,
+    });
+    if (r.ok) return;
+    throw new Error(String(r.status));
+  } catch {
+    if (tries < 6) setTimeout(() => deliver(event, tries + 1), 500 * 2 ** tries).unref();
+  }
+}
+/** Moves waiting payments along: seen, then confirmed; or sent, or failed when the address ends in FAIL. */
+export function tick() {
+  for (const p of q('SELECT * FROM sandbox WHERE due IS NOT NULL AND due<=?').all(Date.now())) {
+    const event = type =>
+      deliver({ id: `${p.ref}:${type}`, type, ref: p.ref, amount: p.way === 'in' ? p.paid : p.amount, asset: p.asset });
+    if (p.way === 'in' && p.step === 0) {
+      q('UPDATE sandbox SET step=1, due=? WHERE ref=?').run(DUE(), p.ref);
+      event('deposit.seen');
+    } else {
+      const type = p.way === 'in' ? 'deposit.confirmed' : /FAIL$/i.test(p.address) ? 'payout.failed' : 'payout.sent';
+      q('UPDATE sandbox SET state=?, due=NULL WHERE ref=?').run(type === 'payout.failed' ? 'failed' : 'done', p.ref);
+      event(type);
+    }
+  }
+}
+export { deliver, SECRET };

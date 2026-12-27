@@ -1,3 +1,3 @@
-/* Address of Vanta's server (see server/README.md), for example 'https://vanta.up.railway.app'.
-   While this is empty the site runs on its own, and accounts, chat and the weekly race stay hidden. */
-export const SERVER = '';
+/* Where Vanta's server is. Empty here means this copy runs on its own and keeps everything on this device.
+   When the server serves the site, it replaces this file with its own. */
+export const API = '';

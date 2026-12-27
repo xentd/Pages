@@ -1,66 +1,239 @@
-import { randomSeed, sha256hex, stream } from './engine.js';
-import { COINS, START } from './coins.js';
-const KEY = 'vanta-1', DAY = 864e5;
+/* What the pages know about the player. Everything here is a copy of what the backend said. Amounts are in dollars. */
+import { api, once } from './api.js';
+import { COINS } from './core/coins.js';
+import { DAY, RAKE_UNIT, rankFor, rankPrize } from './core/rewards.js';
+
 export const cents = x => Math.round((x + Number.EPSILON) * 100) / 100;
-const word = () => randomSeed().slice(0, 12);
-/** balance is the coin in play; purse holds the others, in demo dollars. */
-const fresh = () => ({ coin: 'usdt', purse: Object.fromEntries(COINS.map(c => [c.id, c.id === 'usdt' ? 0 : c.start])), balance: COINS.find(c => c.id === 'usdt').start, wagered: 0, daily: 0, favs: [], rake: 0, rank: 0, tasks: { week: 0, done: {} }, server: randomSeed(), client: word(), nonce: 0, old: [], rounds: [], open: 0, set: { sound: true, fast: false, slim: false, unit: 'usd' } });
-let s = fresh();
-try { const saved = JSON.parse(localStorage.getItem(KEY)); if (saved && saved.server) s = { ...s, ...saved, purse: { ...Object.fromEntries(COINS.map(c => [c.id, 0])), ...saved.purse }, set: { ...s.set, ...saved.set } }; } catch { /* private mode: play on without saving */ }
-if (s.open) { s.balance = cents(s.balance + s.open); s.open = 0; } // page was closed mid-round: hand the stake back
+const toCents = x => Math.round(x * 100);
+const SET = 'vanta-settings';
+const set = { sound: true, fast: false, slim: false, unit: 'usd' };
+try {
+  Object.assign(set, JSON.parse(localStorage.getItem('vanta-1'))?.set, JSON.parse(localStorage.getItem(SET)));
+} catch {
+  /* private mode */
+}
+const empty = () => ({
+  me: null,
+  wallet: { balances: {}, race: null, wagered: 0, rake: 0, claimed: 0, daily: 0, week: 0, tasks: {} },
+  open: [],
+  bets: [],
+  more: null,
+});
+let d = empty();
+let info = { signup: 'open', setup: false };
+/** Payouts the table hasn't shown yet. They're already in the account, and stay out of sight until the ball lands. */
+const unseen = {};
 
 const subs = new Set();
-let timer = 0;
-const write = () => { clearTimeout(timer); timer = 0; try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* full or blocked */ } };
-const changed = (what, info) => { if (!timer) timer = setTimeout(write, 150); subs.forEach(f => f(what, info)); };
-addEventListener('pagehide', write);
+const changed = (what, x) => subs.forEach(f => f(what, x));
+const pocket = id => ((d.wallet.balances[id.toUpperCase()] || 0) - (unseen[id] || 0)) / 100;
+const line = b => ({ ...b, b: b.b / 100, p: b.p / 100 });
 
 export const session = { since: Date.now(), rounds: 0, staked: 0, back: 0, line: [0] };
-export const store = {
-  get state() { return s; },
-  on(f) { subs.add(f); return () => subs.delete(f); },
-  hash: () => sha256hex(s.server),
-  /** Take the stake and open a round. Returns null when there aren't enough credits. */
-  start(game, bet) {
-    bet = cents(bet);
-    if (!(bet > 0) || bet > s.balance) return null;
-    s.balance = cents(s.balance - bet); s.open = cents(s.open + bet);
-    const nonce = ++s.nonce, server = s.server, client = s.client;
-    const round = {
-      nonce, bet, coin: s.coin, rnd: stream(server, client, nonce), done: false,
-      raise(extra) { extra = cents(extra); if (extra > s.balance) return false; s.balance = cents(s.balance - extra); s.open = cents(s.open + extra); round.bet = cents(round.bet + extra); changed('balance'); return true; },
-      settle(pay, note) {
-        if (round.done) return null; round.done = true; pay = Number.isFinite(pay) && pay >= 0 ? cents(pay) : round.bet; // a broken result hands the stake back
-        s.balance = cents(s.balance + pay); s.wagered = cents(s.wagered + round.bet); s.open = Math.max(0, cents(s.open - round.bet));
-        const rec = { id: `${sha256hex(server).slice(0, 6)}-${nonce}`, g: game, b: round.bet, p: pay, t: Date.now(), n: nonce, h: sha256hex(server), c: client, k: round.coin, note };
-        s.rounds.unshift(rec); s.rounds.length = Math.min(s.rounds.length, 300);
-        session.rounds++; session.staked = cents(session.staked + round.bet); session.back = cents(session.back + pay);
-        session.line.push(cents(session.back - session.staked)); if (session.line.length > 400) session.line.splice(1, 1);
-        changed('round', rec); return rec;
-      },
+const clearSession = () => Object.assign(session, { since: Date.now(), rounds: 0, staked: 0, back: 0, line: [0] });
+
+/** A round on the page. `over` and `pay` come from the backend; reveal() shows the result once the table has played it. */
+class Table {
+  constructor(r) {
+    this.shown = false;
+    this.take(r);
+  }
+  take(r) {
+    const { bet, pay, staked, ...rest } = r;
+    Object.assign(this, rest, {
+      first: bet / 100,
+      bet: staked / 100,
+      pay: (pay || 0) / 100,
+      coin: r.coin.toLowerCase(),
+    });
+    d.open = d.open.filter(x => x.code !== r.code);
+    if (!r.over) d.open.push(r);
+    if (r.over && !this.counted) {
+      this.counted = true;
+      this.key = this.race ? 'race' : this.coin;
+      unseen[this.key] = (unseen[this.key] || 0) + (pay || 0);
+    }
+  }
+  async move(move) {
+    const x = await api.post('move', { code: this.code, step: this.step, move });
+    this.take(x.round);
+    apply(x.wallet);
+    return this;
+  }
+  /** Waits for a round with a clock to end. */
+  async wait() {
+    while (!this.over) {
+      const x = await api.post('wait', { code: this.code });
+      this.take(x.round);
+      d.wallet = x.wallet;
+    }
+    return this;
+  }
+  reveal() {
+    if (this.shown || !this.over) return null;
+    this.shown = true;
+    unseen[this.key] -= toCents(this.pay);
+    const rec = {
+      id: this.code,
+      g: this.game,
+      table: this.table,
+      race: this.race,
+      b: this.bet,
+      first: toCents(this.first),
+      p: this.pay,
+      t: Date.now(),
+      n: this.nonce,
+      h: this.hash,
+      c: this.client,
+      k: this.coin,
+      note: this.note,
+      params: this.params,
+      moves: this.moves,
+      sealed: true,
     };
-    changed('balance'); return round;
+    if (!this.race) {
+      d.bets.unshift(rec);
+      d.bets.length = Math.min(d.bets.length, 60);
+      session.rounds++;
+      session.staked = cents(session.staked + rec.b);
+      session.back = cents(session.back + rec.p);
+      session.line.push(cents(session.back - session.staked));
+      if (session.line.length > 400) session.line.splice(1, 1);
+    }
+    changed('round', rec);
+    return rec;
+  }
+}
+function apply(wallet, what = 'balance') {
+  d.wallet = wallet;
+  changed(what);
+}
+
+export const store = {
+  online: api.online,
+  get info() {
+    return info;
   },
-  /** Free credits once a day. Returns 0 if it has already been taken. */
-  claimDaily(amount) { if (Date.now() < s.daily + DAY) return 0; s.daily = Date.now(); s.balance = cents(s.balance + amount); changed('balance'); return amount; },
-  dailyIn: () => Math.max(0, s.daily + DAY - Date.now()),
-  /** Add free credits from a reward. */
-  give(amount) { s.balance = cents(s.balance + amount); changed('balance'); },
-  patch(part) { Object.assign(s, part); changed('rewards'); },
-  fav(id) { s.favs = s.favs.includes(id) ? s.favs.filter(x => x !== id) : [...s.favs, id]; changed('fav'); },
-  total: () => cents(s.balance + s.open + Object.entries(s.purse).reduce((a, [k, v]) => a + (k === s.coin ? 0 : v), 0)),
-  held: id => id === s.coin ? s.balance : s.purse[id] || 0,
-  /** Tops the whole wallet back up to its starting value, in the coin in play. */
-  refill() { const n = cents(START - store.total()); if (n > 0) { s.balance = cents(s.balance + n); changed('balance'); } return Math.max(0, n); },
-  /** Switches the coin in play. Not while a bet is open. */
-  use(id) { if (s.open) return false; if (id !== s.coin && COINS.some(c => c.id === id)) { s.purse[s.coin] = s.balance; s.balance = s.purse[id] || 0; s.purse[id] = 0; s.coin = id; changed('coin'); } return true; },
-  swap(from, to, amount) { amount = cents(amount); if (s.open || from === to || !(amount > 0) || amount > store.held(from) || !COINS.some(c => c.id === to)) return false; const move = (id, v) => { if (id === s.coin) s.balance = cents(s.balance + v); else s.purse[id] = cents((s.purse[id] || 0) + v); }; move(from, -amount); move(to, amount); changed('coin'); return true; },
-  rotate(client) {
-    if (s.open) return false;
-    s.old.unshift({ server: s.server, hash: sha256hex(s.server) }); s.old.length = Math.min(s.old.length, 30);
-    s.server = randomSeed(); s.client = (client || '').trim().slice(0, 40) || word(); s.nonce = 0; changed('seed'); return true;
+  get me() {
+    return d.me;
   },
-  seedFor: hash => s.old.find(o => o.hash === hash)?.server,
-  set(k, v) { s.set[k] = v; changed('set'); },
-  wipe() { const set = s.set; s = fresh(); s.set = set; Object.assign(session, { since: Date.now(), rounds: 0, staked: 0, back: 0, line: [0] }); changed('round'); },
+  /** False only on a server, before signing in. */
+  get ready() {
+    return !!d.me;
+  },
+  get policy() {
+    return d.me?.policy || info.policy || { autobet: true, fast: true, cycle: 0, together: 12 };
+  },
+  get state() {
+    const coin = d.me?.coin || 'usdt';
+    const w = d.wallet;
+    return {
+      coin,
+      set,
+      balance: pocket(coin),
+      favs: d.me?.favs || [],
+      rounds: d.bets,
+      wagered: w.wagered / 100,
+      rake: w.rake / RAKE_UNIT / 100,
+      rank: rankFor(w.wagered),
+      prize: rankPrize(w.wagered, w.claimed) / 100,
+      tasks: w.tasks,
+      week: w.week,
+      open: d.open.length,
+    };
+  },
+  on(f) {
+    subs.add(f);
+    return () => subs.delete(f);
+  },
+  /** Reads everything again: at the start, and after signing in or out. */
+  async load(me) {
+    if (me === undefined) {
+      const x = await api.get('start');
+      info = x;
+      me = x.me;
+    }
+    for (const k in unseen) delete unseen[k];
+    d = empty();
+    if (me) {
+      d = { ...empty(), me, wallet: me.wallet, open: me.open };
+      const h = await api.get('bets');
+      d.bets = h.list.map(line);
+    }
+    clearSession();
+    changed('load');
+  },
+  async play(game, params, stake, { race = false, table } = {}) {
+    const x = await api.post('play', {
+      game,
+      params,
+      bet: toCents(stake),
+      coin: this.state.coin,
+      key: once(),
+      race,
+      table,
+    });
+    const t = new Table(x.round);
+    apply(x.wallet);
+    return t;
+  },
+  /** The round left open in a game, if there is one. */
+  waiting(game) {
+    const r = d.open.find(x => x.game === game && !x.over);
+    return r && new Table(r);
+  },
+  /** Every round left open, for the lobby. */
+  unfinished: () =>
+    d.open
+      .filter(r => !r.ends && r.game !== 'crash')
+      .map(r => ({ game: r.game, table: r.table, bet: r.staked / 100, race: r.race })),
+  held: id => pocket(id),
+  total: () => COINS.reduce((a, c) => a + pocket(c.id), 0),
+  race: () => (d.wallet.race === null ? null : (d.wallet.race - (unseen.race || 0)) / 100),
+  dailyIn: () => Math.max(0, d.wallet.daily + DAY - Date.now()),
+  topped: () => !!d.wallet.topped,
+  async claim(what, key) {
+    const x = await api.post('claim', { what, key, coin: this.state.coin });
+    apply(x.wallet, 'rewards');
+    return x.amount / 100;
+  },
+  async swap(from, to, amount) {
+    apply((await api.post('swap', { from, to, amount: toCents(amount), key: once() })).wallet, 'coin');
+  },
+  async use(coin) {
+    d.me.coin = coin;
+    changed('coin');
+    await api.post('prefer', { coin });
+  },
+  async fav(id) {
+    if (!d.me) return;
+    d.me.favs = d.me.favs.includes(id) ? d.me.favs.filter(x => x !== id) : [...d.me.favs, id];
+    changed('fav');
+    await api.post('prefer', { favs: d.me.favs });
+  },
+  get fair() {
+    return d.me?.fair;
+  },
+  async rotate(client) {
+    d.me.fair = await api.post('rotate', { client });
+    d.bets.forEach(b => {
+      b.sealed = !d.me.fair.old.some(o => o.hash === b.h);
+    });
+    changed('seed');
+  },
+  set(k, v) {
+    set[k] = v;
+    try {
+      localStorage.setItem(SET, JSON.stringify(set));
+    } catch {
+      /* private mode */
+    }
+    changed('set');
+  },
+  /** A wallet sent by the server on its own, when a payment lands. */
+  wallet: w => apply(w),
+  bets: async query => {
+    const x = await api.get('bets?' + new URLSearchParams(query));
+    return { list: x.list.map(line), more: x.more };
+  },
 };

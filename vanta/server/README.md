@@ -1,43 +1,47 @@
-# Vanta server
-
-Runs accounts, chat and the weekly race. The 15 games work without it. It needs Node 22.13 or newer and installs nothing.
-
-## Try it on your computer
-
-```
-ALLOW_ORIGIN=http://localhost:8000 DATA_DIR=./data node server/index.mjs
-```
-
-Put `http://localhost:8787` in `js/config.js`, then serve the site on port 8000.
+# Running the server
 
 ## Put it online
 
-Any host that runs Node and keeps a disk will do. On Railway:
+Any host that runs Node 22.16 or a Dockerfile and keeps a disk will do. On Railway:
 
-1. Make a service from this repository. Set the root directory to the folder that holds `package.json`.
+1. Make a service from this repository, and set the root directory to `vanta`.
 2. Add a volume mounted at `/data`. Without one, every account disappears at each deploy.
-3. Set the variables below and generate a public domain.
-4. Put that `https://` address in `js/config.js`. Accounts, chat and the race then appear on the site.
+3. Set `DATA_DIR=/data`, `TRUST_PROXY=1`, `VANTA_KEY` and `OWNER_CODE`, then generate a domain.
+4. Open the domain, choose **Join**, and use your owner code.
 
-| Variable | What to set |
+Make a key with `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. Keep a copy somewhere safe.
+
+The server hands out the whole site, so there's nothing else to host. Run one copy at a time: chat, live bets and rate limits live in its memory.
+
+| Variable | What it does |
 | --- | --- |
 | `PORT` | Set by most hosts. Defaults to 8787 |
-| `DATA_DIR` | Where the database lives, such as `/data` |
-| `ALLOW_ORIGIN` | Your site's address with no path. Defaults to `https://xentd.github.io` |
-| `ADMIN_NAMES` | Names that can hide messages and mute people, separated by commas. Sign up with them before you share the site |
+| `DATA_DIR` | Where the database, key and backups live |
+| `VANTA_KEY` | 64 hex characters. Encrypts unrevealed seeds and two-step secrets. If it's missing, one is made in `DATA_DIR/master.key` |
+| `OWNER_CODE` | Makes the first account the owner. If it's missing, one is printed at start-up |
+| `SIGNUP` | `invite` (the default), `open` or `closed` |
+| `TRUST_PROXY` | Set to `1` behind a host's proxy. It turns on secure cookies and lets rate limits see each visitor |
+| `RULES` | `uk` applies the UK pace rules to test play: five seconds between rounds, no autobet, no faster play |
+| `REVIEW_WITHDRAWALS_OVER` | Withdrawals above this many dollars wait for approval. Defaults to 5000 |
+| `BACKUPS_KEPT` | Defaults to 14 |
 | `BLOCKED_WORDS` | Words to refuse in names and chat, separated by commas |
-| `TRUST_PROXY` | Set to `1` behind a host's proxy, so rate limits see each visitor's own address |
 
-## How it stays fair
+## Backups
 
-- A race bet is locked in before its seed is shown. The seed's hash was given to the player beforehand, so neither side can change the result.
-- The server works out every race result and balance. The browser only draws it.
-- Demo wallet bets never count, because a player can edit anything saved in their own browser.
+One is made every day in `DATA_DIR/backups`, opened and checked before it counts. **Console** makes one on demand. They sit on the same disk as the database, so copy them somewhere else as well.
 
-## What it keeps
+To go back to one, stop the server and run:
 
-Names, scrambled passwords (scrypt), race scores and recent chat. There are no emails, so a lost password can't be reset. People can delete their own account and messages.
+```
+DATA_DIR=/data npm run restore -- /data/backups/vanta-20261227-040000.db
+```
 
-Once strangers can chat, somebody has to moderate it, and UK privacy and online safety rules may apply to you.
+It checks the backup, keeps the database it replaces, and refuses to run while the server is up. Backups never include the key. Without the same `VANTA_KEY`, unrevealed seeds and two-step secrets can't be read.
 
-Run `node tests/server.mjs` after any change.
+## If it pauses itself
+
+Once an hour, and at every start, the server proves its books and its audit log. If either is wrong, betting and payments stop and **Console** says why. Balances aren't touched. Restore a backup, or find out what changed the file.
+
+## Looking after people
+
+Once strangers can sign up and chat, somebody has to moderate it, and UK privacy and online safety rules may apply to you.

@@ -1,45 +1,247 @@
 // node tests/odds.mjs  -  checks the hashing against Node's own, then every game's return.
 import { createHash, createHmac } from 'node:crypto';
 import assert from 'node:assert/strict';
-import * as E from '../js/engine.js';
-import { Round, advise, DECKS, MAX_HANDS } from '../js/blackjack.js';
+import * as E from '../js/core/engine.js';
+import { Round, advise, DECKS, MAX_HANDS } from '../js/core/blackjack.js';
 
-for (const s of ['', 'abc', 'x'.repeat(55), 'y'.repeat(56), 'z'.repeat(64), 'q'.repeat(300)]) assert.equal(E.sha256hex(s), createHash('sha256').update(s).digest('hex'));
-for (const k of ['k', 'k'.repeat(64), 'k'.repeat(100)]) assert.equal(Buffer.from(E.hmac(k, 'client:1:0')).toString('hex'), createHmac('sha256', k).update('client:1:0').digest('hex'));
+for (const s of ['', 'abc', 'x'.repeat(55), 'y'.repeat(56), 'z'.repeat(64), 'q'.repeat(300)])
+  assert.equal(E.sha256hex(s), createHash('sha256').update(s).digest('hex'));
+for (const k of ['k', 'k'.repeat(64), 'k'.repeat(100)])
+  assert.equal(
+    Buffer.from(E.hmac(k, 'client:1:0')).toString('hex'),
+    createHmac('sha256', k).update('client:1:0').digest('hex'),
+  );
 
-const show = (name, lo, hi = lo) => console.log(name.padEnd(28), (lo * 100).toFixed(2) + '%', hi === lo ? '' : `to ${(hi * 100).toFixed(2)}%`);
+const show = (name, lo, hi = lo) =>
+  console.log(name.padEnd(28), (lo * 100).toFixed(2) + '%', hi === lo ? '' : `to ${(hi * 100).toFixed(2)}%`);
 const range = a => [Math.min(...a), Math.max(...a)];
-const within = (r, lo = .97, hi = .9901) => { assert(r[0] >= lo && r[1] <= hi, r.join(' ')); return r; };
+const within = (r, lo = 0.97, hi = 0.9901) => {
+  assert(r[0] >= lo && r[1] <= hi, r.join(' '));
+  return r;
+};
 
-const d = []; for (let t = 200; t <= 9799; t++) for (const over of [true, false]) { let wins = 0; if (over) wins = 9999 - t; else wins = t; d.push(wins / 10000 * E.dice.mult(t / 100, over)); }
-show('Dice', ...within(range(d), .985));
-{ // every limbo/crash target: P(point >= t), with the point floored to 2 decimals
-  const r = []; for (let t = 101; t < 100000; t += 7) r.push(.99 / (t / 100) * (t / 100)); show('Limbo / Crash', ...range(r));
-  let n = 0, N = 2e6; for (let i = 0; i < N; i++) if (E.curvePoint(Math.random) >= 2) n++; assert(Math.abs(n / N - .495) < .002);
-}
-const m = []; for (let k = 1; k <= 24; k++) for (let f = 1; f <= 25 - k; f++) m.push(E.minesMult(k, f) * E.choose(25 - k, f) / E.choose(25, f)); show('Mines', ...within(range(m), .98));
-const p = []; for (const risk in E.PLINKO) for (const rows in E.PLINKO[risk]) { const t = E.PLINKO[risk][rows]; assert.equal(t.length, +rows + 1); p.push(t.reduce((a, v, i) => a + v * E.choose(+rows, i) / 2 ** rows, 0)); } show('Plinko', ...within(range(p), .98));
-const k = []; for (const mode in E.KENO) for (const n in E.KENO[mode]) k.push(E.KENO[mode][n].reduce((a, v, h) => a + v * E.choose(10, h) * E.choose(30, n - h) / E.choose(40, +n), 0)); show('Keno', ...within(range(k), .96));
-const h = []; for (let r = 1; r <= 13; r++) for (const o of E.hilo.options(r)) { let w = 0; for (let x = 1; x <= 13; x++) w += E.hilo.wins(r, x, o.key); assert.equal(w, o.n); h.push(w / 13 * E.hilo.step(o.n)); } show('Hi-Lo, each step', ...range(h));
-for (const key of ['7', '0', 'red', 'black', 'odd', 'even', 'low', 'high', 'd1', 'd3', 'c1', 'c3']) { let s = 0; for (let n = 0; n <= 36; n++) s += E.roulettePays(key, n); assert(Math.abs(s / 37 - 36 / 37) < 1e-9, key); } show('Roulette', 36 / 37);
-
-{ const c = []; for (const [p, n] of [[.5, E.FLIPS], ...Object.values(E.HEIST).map(d => [d.p, d.gates]), ...Object.keys(E.TOWER).map(d => [E.towerChance(d), E.FLOORS])]) for (let i = 1; i <= n; i++) c.push(E.climb(p, i) * p ** i); show('Coinflip, Heist, Tower', ...within(range(c), .98)); }
-{ const w = []; for (const risk of ['low', 'medium', 'high']) for (const n of [10, 20, 30, 40, 50]) { const t = E.wheelSlots(risk, n); assert.equal(t.length, n); w.push(t.reduce((a, v) => a + v, 0) / n); } show('Wheel', ...within(range(w), .9899)); }
-{ // every five-card hand, against the textbook counts
-  const n = {}, d = Array.from({ length: 52 }, (_, i) => E.deckCard(i)); for (let a = 0; a < 48; a++) for (let b = a + 1; b < 49; b++) for (let c = b + 1; c < 50; c++) for (let e = c + 1; e < 51; e++) for (let f = e + 1; f < 52; f++) { const k = E.pokerHand([d[a], d[b], d[c], d[e], d[f]]); if (k) n[k] = (n[k] || 0) + 1; }
-  assert.deepEqual(n, { 'Royal flush': 4, 'Straight flush': 36, 'Four of a kind': 624, 'Full house': 3744, 'Flush': 5108, 'Straight': 10200, 'Three of a kind': 54912, 'Two pair': 123552, 'Jacks or better': 337920 }); console.log('Poker hands match all 2,598,960 deals'); }
-{ const N = 4e6, s = { player: 0, banker: 0, tie: 0 }; const nx = () => E.card(Math.random); for (let i = 0; i < N; i++) { const r = E.baccarat(nx); for (const side in s) s[side] += E.baccaratPays(side, r.winner); }
-  for (const side in s) show(`Baccarat, ${side} (simulated)`, s[side] / N); }
-
-{ // Blackjack: the real rules engine, played by the book, with every rule checked as it goes
-  const N = 6e6, kinds = {}; let net = 0, offers = 0, insured = 0, most = 0;
-  for (let i = 0; i < N; i++) {
-    const g = new Round(Math.random, 1); if (g.phase === 'insure') { offers++; insured += g.dealerNatural ? 2 : -1; } for (let k = 0; g.phase !== 'over'; k++) { const a = advise(g); assert(g.can(a) && k < 60); g.move(a); }
-    net += g.back - g.insured; for (const h of g.hands) { net -= h.bet; const v = E.bjValue(h.cards).total; kinds[h.res] = (kinds[h.res] || 0) + 1; assert.equal(h.res === 'bust', v > 21); if (h.aces) assert.equal(h.cards.length, 2); if (h.res === 'blackjack') assert(!h.split && h.cards.length === 2); if (h.doubled) assert.equal(h.cards.length, 3); }
-    const d = E.bjValue(g.dealer).total; most = Math.max(most, g.hands.length); if (g.dealer.length > 2) assert(E.bjValue(g.dealer.slice(0, -1)).total < 17 && d >= 17); else assert(d >= 17 || g.hands.every(h => ['bust', 'blackjack'].includes(h.res)));
+const d = [];
+for (let t = 200; t <= 9799; t++)
+  for (const over of [true, false]) {
+    let wins;
+    if (over) wins = 9999 - t;
+    else wins = t;
+    d.push((wins / 10000) * E.dice.mult(t / 100, over));
   }
-  assert.equal(most, MAX_HANDS); const edge = -net / N; assert(edge > .002 && edge < .006, String(edge)); show('Blackjack (simulated)', 1 - edge); show('Blackjack insurance', 1 + insured / offers);
-  const seen = new Map(), g = new Round(Math.random, 1); while (g.left > 0) { const c = g.draw(), k = c.r + '-' + c.s; seen.set(k, (seen.get(k) || 0) + 1); } [...g.dealer, ...g.hands[0].cards].forEach(c => { const k = c.r + '-' + c.s; seen.set(k, (seen.get(k) || 0) + 1); }); assert.equal(seen.size, 52); for (const n of seen.values()) assert.equal(n, DECKS); console.log('The shoe holds exactly six of every card');
+show('Dice', ...within(range(d), 0.985));
+{
+  // every limbo/crash target: P(point >= t), with the point floored to 2 decimals
+  const r = [];
+  for (let t = 101; t < 100000; t += 7) r.push((0.99 / (t / 100)) * (t / 100));
+  show('Limbo / Crash', ...range(r));
+  let n = 0,
+    N = 2e6;
+  for (let i = 0; i < N; i++) if (E.curvePoint(Math.random) >= 2) n++;
+  assert(Math.abs(n / N - 0.495) < 0.002);
 }
-{ const t = performance.now(); let s = 0; for (let i = 0; i < 20000; i++) s += E.stream('server', 'client', i)(); assert(Math.abs(s / 20000 - .5) < .01); console.log('stream', ((performance.now() - t) / 20).toFixed(0), 'µs per round'); }
+const m = [];
+for (let k = 1; k <= 24; k++)
+  for (let f = 1; f <= 25 - k; f++) m.push((E.minesMult(k, f) * E.choose(25 - k, f)) / E.choose(25, f));
+show('Mines', ...within(range(m), 0.98));
+const p = [];
+for (const risk in E.PLINKO)
+  for (const rows in E.PLINKO[risk]) {
+    const t = E.PLINKO[risk][rows];
+    assert.equal(t.length, +rows + 1);
+    p.push(t.reduce((a, v, i) => a + (v * E.choose(+rows, i)) / 2 ** rows, 0));
+  }
+show('Plinko', ...within(range(p), 0.98));
+const k = [];
+for (const mode in E.KENO)
+  for (const n in E.KENO[mode])
+    k.push(E.KENO[mode][n].reduce((a, v, h) => a + (v * E.choose(10, h) * E.choose(30, n - h)) / E.choose(40, +n), 0));
+show('Keno', ...within(range(k), 0.96));
+const h = [];
+for (let r = 1; r <= 13; r++)
+  for (const o of E.hilo.options(r)) {
+    let w = 0;
+    for (let x = 1; x <= 13; x++) w += E.hilo.wins(r, x, o.key);
+    assert.equal(w, o.n);
+    h.push((w / 13) * E.hilo.step(o.n));
+  }
+show('Hi-Lo, each step', ...range(h));
+for (const key of ['7', '0', 'red', 'black', 'odd', 'even', 'low', 'high', 'd1', 'd3', 'c1', 'c3']) {
+  let s = 0;
+  for (let n = 0; n <= 36; n++) s += E.roulettePays(key, n);
+  assert(Math.abs(s / 37 - 36 / 37) < 1e-9, key);
+}
+show('Roulette', 36 / 37);
+
+{
+  const c = [];
+  for (const [p, n] of [
+    [0.5, E.FLIPS],
+    ...Object.values(E.HEIST).map(d => [d.p, d.gates]),
+    ...Object.keys(E.TOWER).map(d => [E.towerChance(d), E.FLOORS]),
+  ])
+    for (let i = 1; i <= n; i++) c.push(E.climb(p, i) * p ** i);
+  show('Coinflip, Heist, Tower', ...within(range(c), 0.98));
+}
+{
+  const w = [];
+  for (const risk of ['low', 'medium', 'high'])
+    for (const n of [10, 20, 30, 40, 50]) {
+      const t = E.wheelSlots(risk, n);
+      assert.equal(t.length, n);
+      w.push(t.reduce((a, v) => a + v, 0) / n);
+    }
+  show('Wheel', ...within(range(w), 0.9899));
+}
+{
+  // every five-card hand, against the textbook counts
+  const n = {},
+    d = Array.from({ length: 52 }, (_, i) => E.deckCard(i));
+  for (let a = 0; a < 48; a++)
+    for (let b = a + 1; b < 49; b++)
+      for (let c = b + 1; c < 50; c++)
+        for (let e = c + 1; e < 51; e++)
+          for (let f = e + 1; f < 52; f++) {
+            const k = E.pokerHand([d[a], d[b], d[c], d[e], d[f]]);
+            if (k) n[k] = (n[k] || 0) + 1;
+          }
+  assert.deepEqual(n, {
+    'Royal flush': 4,
+    'Straight flush': 36,
+    'Four of a kind': 624,
+    'Full house': 3744,
+    Flush: 5108,
+    Straight: 10200,
+    'Three of a kind': 54912,
+    'Two pair': 123552,
+    'Jacks or better': 337920,
+  });
+  console.log('Poker hands match all 2,598,960 deals');
+}
+{
+  const N = 4e6,
+    s = { player: 0, banker: 0, tie: 0 };
+  const nx = () => E.card(Math.random);
+  for (let i = 0; i < N; i++) {
+    const r = E.baccarat(nx);
+    for (const side in s) s[side] += E.baccaratPays(side, r.winner);
+  }
+  for (const side in s) show(`Baccarat, ${side} (simulated)`, s[side] / N);
+}
+
+{
+  // Blackjack: the real rules engine, played by the book, with every rule checked as it goes
+  const N = 6e6,
+    kinds = {};
+  let net = 0,
+    offers = 0,
+    insured = 0,
+    most = 0;
+  for (let i = 0; i < N; i++) {
+    const g = new Round(Math.random, 100);
+    if (g.phase === 'insure') {
+      offers++;
+      insured += g.dealerNatural ? 2 : -1;
+    }
+    for (let k = 0; g.phase !== 'over'; k++) {
+      const a = advise(g);
+      assert(g.can(a) && k < 60);
+      g.move(a);
+    }
+    net += g.back - g.insured;
+    for (const h of g.hands) {
+      net -= h.bet;
+      const v = E.bjValue(h.cards).total;
+      kinds[h.res] = (kinds[h.res] || 0) + 1;
+      assert.equal(h.res === 'bust', v > 21);
+      if (h.aces) assert.equal(h.cards.length, 2);
+      if (h.res === 'blackjack') assert(!h.split && h.cards.length === 2);
+      if (h.doubled) assert.equal(h.cards.length, 3);
+    }
+    const d = E.bjValue(g.dealer).total;
+    most = Math.max(most, g.hands.length);
+    if (g.dealer.length > 2) assert(E.bjValue(g.dealer.slice(0, -1)).total < 17 && d >= 17);
+    else assert(d >= 17 || g.hands.every(h => ['bust', 'blackjack'].includes(h.res)));
+  }
+  assert.equal(most, MAX_HANDS);
+  const edge = -net / N / 100;
+  assert(edge > 0.002 && edge < 0.006, String(edge));
+  show('Blackjack (simulated)', 1 - edge);
+  show('Blackjack insurance', 1 + insured / offers);
+  const seen = new Map(),
+    g = new Round(Math.random, 100);
+  while (g.left > 0) {
+    const c = g.draw(),
+      k = c.r + '-' + c.s;
+    seen.set(k, (seen.get(k) || 0) + 1);
+  }
+  [...g.dealer, ...g.hands[0].cards].forEach(c => {
+    const k = c.r + '-' + c.s;
+    seen.set(k, (seen.get(k) || 0) + 1);
+  });
+  assert.equal(seen.size, 52);
+  for (const n of seen.values()) assert.equal(n, DECKS);
+  console.log('The shoe holds exactly six of every card');
+}
+{
+  const t = performance.now();
+  let s = 0;
+  for (let i = 0; i < 20000; i++) s += E.stream('server', 'client', i)();
+  assert(Math.abs(s / 20000 - 0.5) < 0.01);
+  console.log('stream', ((performance.now() - t) / 20).toFixed(0), 'µs per round');
+}
+{
+  // The rules file end to end: whole-cent payouts, every way of playing, and no bet that pays more than it should.
+  const { RULES, check, payout, replay } = await import('../js/core/games.js');
+  for (let stake = 1; stake <= 300; stake++)
+    for (let m = 0; m < 400; m++) assert(payout(stake, m / 100) <= (stake * m) / 100 + 1e-9);
+  assert.equal(payout(1e8, 1e6), 1e14);
+  const play = (game, params, stake, rnd, choose) => {
+    const c = check(game, params, stake);
+    const r = RULES[game].begin(c.params, c.stake, rnd);
+    for (let i = 0; !r.over; i++) r.move(choose(r, i));
+    return r;
+  };
+  const CASES = [
+    ['dice', { t: 35, over: true }],
+    ['limbo', { t: 3 }],
+    ['wheel', { risk: 'medium', n: 30 }],
+    ['plinko', { risk: 'low', rows: 12 }],
+    ['keno', { mode: 'steady', picks: [1, 2, 3] }],
+    ['mines', { mines: 5 }, (r, i) => (i < 3 ? { a: 'pick', i } : { a: 'cash' })],
+    ['tower', { d: 'hard' }, (r, i) => (i < 2 ? { a: 'pick', i: 0 } : { a: 'cash' })],
+    ['heist', { d: 'medium' }, (r, i) => (i < 3 ? { a: 'run' } : { a: 'cash' })],
+    ['coinflip', {}, (r, i) => (i < 2 ? { a: 'tails' } : { a: 'cash' })],
+    ['hilo', {}, (r, i) => (i < 2 ? { a: r.moves()[0] } : { a: 'cash' })],
+    ['crash', { auto: 2 }, () => ({ a: 'end', at: 1e9 })],
+    ['crash', { auto: null }, () => ({ a: 'cash', at: 3000 })],
+  ];
+  for (const [game, params, choose] of CASES) {
+    const N = 4e5;
+    let back = 0;
+    for (let i = 0; i < N; i++) back += play(game, params, 100, Math.random, choose).pay;
+    const rtp = back / N / 100;
+    assert(rtp > 0.955 && rtp < 1.005, `${game} ${rtp}`);
+    show(`${game}, played through`, rtp);
+    let tiny = 0;
+    for (let i = 0; i < 5e4; i++) tiny += play(game, params, 1, Math.random, choose).pay;
+    assert(tiny / 5e4 < 1.03, `${game}: one-cent bets return ${tiny / 5e4}`);
+  }
+  // Fixed seeds must always give these results. If this ever changes, past bets could no longer be checked.
+  const known = Object.entries({
+    dice: { t: 50, over: true },
+    limbo: { t: 2 },
+    wheel: { risk: 'low', n: 20 },
+    plinko: { risk: 'high', rows: 16 },
+    keno: { mode: 'bold', picks: [0, 1] },
+    roulette: { bets: { red: 100 } },
+    baccarat: { bets: { tie: 100 } },
+  })
+    .map(([g, p]) => replay({ game: g, params: p, stake: 100, server: 'vanta', client: 'fixed', nonce: 7 }).note)
+    .join(' | ');
+  assert.equal(
+    known,
+    'Rolled 40.71, needed over 50 | Reached 1.66×, target 2.00× | Landed on 1.4× (low risk, 20 slots) | Landed on 0.1× (high risk, 16 rows) | 0 of 2 hit (bold) | Landed on 15 black | Tie, 9 to 9',
+  );
+  console.log('Fixed seeds give the same results as always');
+}
 console.log('All checks passed');
