@@ -1,8 +1,8 @@
-/* The virtual dealers. They are made up, and every table that shows one says so. Each has a studio picture and a set of
-   spoken lines in sfx/voice/<id>/. To use filmed clips instead, add them under `film` by line name, or `idle` for the
-   picture between lines: { idle: 'img/elena-idle.mp4', bets: 'img/elena-bets.mp4' }. */
+/* The virtual dealers. They are made up, and every table that shows one says so. Each has a studio picture, spoken lines
+   in sfx/voice/<id>/ and a short film of every line in vid/<id>/, plus idle.mp4 for the time between lines. Every film
+   starts and ends on the same pose, so any two can follow each other. Films of a real dealer can go in the same places. */
 import { h, fill, calm } from './ui.js';
-import { voice } from './sound.js';
+import { voice, rehearse } from './sound.js';
 
 const NUM = [
   'zero',
@@ -64,53 +64,95 @@ const BACCARAT = {
   ),
 };
 export const DEALERS = {
-  elena: { name: 'Elena', lines: ROULETTE, film: {} },
-  marcus: { name: 'Marcus', lines: BACCARAT, film: {} },
+  elena: { name: 'Elena', lines: ROULETTE },
+  marcus: { name: 'Marcus', lines: BACCARAT },
 };
+
+/** The films, kept in memory once fetched so a line never waits for the network. */
+const reel = new Map();
+const film = (id, line) => {
+  const k = `vid/${id}/${line}.mp4`;
+  if (!reel.has(k))
+    reel.set(
+      k,
+      fetch(k)
+        .then(r => (r.ok ? r.blob() : Promise.reject(r)))
+        .then(b => URL.createObjectURL(b))
+        .catch(() => (reel.delete(k), null)),
+    );
+  return reel.get(k);
+};
+const soon = (p, ms) => Promise.race([p, new Promise(f => setTimeout(f, ms, null))]);
+const roll = o => h('video', { playsinline: true, muted: true, preload: 'auto', 'aria-hidden': 'true', ...o });
 
 /** The dealer's half of the screen. say('done') speaks a line, shows it as a caption, and resolves when it ends. */
 export function dealer(id) {
   const me = DEALERS[id];
-  const still = h('img.studio-pic', { src: `img/live-${id}.webp`, alt: `${me.name}, a virtual dealer, at the table` });
-  const film = h('video.studio-film', { playsinline: true, muted: true, hidden: true, preload: 'auto' });
+  const still = calm();
+  const pic = h('img.studio-pic', { src: `img/live-${id}.webp`, alt: `${me.name}, a virtual dealer, at the table` });
+  const idle = roll({ loop: true, class: 'studio-film' });
+  const talk = roll({ class: 'studio-film' });
+  idle.muted = talk.muted = true; // the attribute alone doesn't count when a video is made in script
   const caption = h('p.says', { 'aria-live': 'polite' });
   const mark = h('i.talk', { 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
   const el = h(
-    'div.studio' + (calm() ? '' : '.alive'),
-    still,
-    film,
+    'div.studio' + (still ? '' : '.alive'),
+    h('div.frame', pic, !still && [idle, talk]),
     h('div.host', mark, h('span', h('b', me.name), h('small', 'Virtual dealer'))),
     caption,
   );
   let turn = 0;
   let stop = null;
+  if (!still)
+    film(id, 'idle').then(src => {
+      if (!src) return;
+      idle.src = src;
+      idle.play().then(
+        () => idle.classList.add('on'),
+        () => {}, // the browser won't start a film by itself, so the picture stays
+      );
+    });
+  talk.addEventListener('ended', () => talk.classList.remove('on'));
   return {
     el,
+    /** Fetches lines ahead of time, voice and film. */
+    learn(lines) {
+      rehearse(id, lines);
+      if (!still) lines.forEach(l => film(id, l));
+    },
     async say(line) {
       const text = me.lines[line];
       if (!text) return;
       const mine = ++turn;
       stop?.();
+      const src = still ? null : await soon(film(id, line), 500);
+      if (mine !== turn) return;
       fill(caption, text);
       caption.classList.add('on');
       el.classList.add('talking');
-      const clip = me.film[line];
-      if (clip) {
-        film.src = clip;
-        film.hidden = false;
-        film.play().catch(() => {});
+      if (src) {
+        talk.src = src;
+        await soon(
+          talk.play().then(
+            () => talk.classList.add('on'),
+            () => {},
+          ),
+          300,
+        );
+        if (mine !== turn) return;
       }
       const v = voice(id, line);
       stop = v.stop;
       await v.done;
       if (mine !== turn) return;
       el.classList.remove('talking');
-      film.hidden = true;
       setTimeout(() => mine === turn && caption.classList.remove('on'), 900);
     },
     hush() {
       turn++;
       stop?.();
+      talk.pause();
+      idle.pause();
       el.classList.remove('talking');
       caption.classList.remove('on');
     },

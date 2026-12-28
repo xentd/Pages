@@ -1,6 +1,6 @@
 /* Pages and code come from the network first, so an update shows straight away; the cache is only for playing offline.
    Pictures, sounds and fonts come from the cache first and refresh quietly behind it. */
-const CACHE = 'vanta-7';
+const CACHE = 'vanta-8';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e =>
   e.waitUntil(
@@ -15,7 +15,7 @@ self.addEventListener('fetch', e => {
     u = new URL(r.url);
   if (r.method !== 'GET' || u.pathname.startsWith('/api/') || u.origin !== location.origin || r.headers.has('range'))
     return;
-  const media = /\.(webp|png|jpg|svg|mp3|wav|woff2)$/.test(u.pathname);
+  const media = /\.(webp|png|jpg|svg|mp3|mp4|wav|woff2)$/.test(u.pathname);
   const net = () =>
     fetch(r).then(x => {
       if (x.ok && x.status === 200) {

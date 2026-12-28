@@ -30,17 +30,38 @@ const table = t =>
     h('div', h('b', t.name), h('span', `${usd(t.min)} to ${usd(t.max)}`), h('small', t.note)),
   );
 
+/** A silent loop over a still picture. It loads when it's nearly in view, and not at all on a data saver or with reduced
+    motion on. */
+function moving(src, still) {
+  if (calm() || navigator.connection?.saveData) return still;
+  const v = h('video.pic.loop', { playsinline: true, loop: true, preload: 'none', 'aria-hidden': 'true' });
+  v.muted = true;
+  const eye = new IntersectionObserver(
+    ([e]) => {
+      if (!v.isConnected) return eye.disconnect();
+      if (!e.isIntersecting) return v.pause();
+      if (!v.src) v.src = src;
+      v.play().then(
+        () => v.classList.add('on'),
+        () => {},
+      );
+    },
+    { rootMargin: '80px' },
+  );
+  eye.observe(v);
+  return [still, v];
+}
 /** A live table's card. */
 export const liveRoom = t =>
   h(
     'a.room.liveroom',
     { href: `#/live/${t.id.slice(5)}` },
-    pic('live-' + t.dealer, { loading: 'lazy' }),
+    moving(`vid/${t.dealer}/card.mp4`, pic('live-' + t.dealer, { loading: 'lazy' })),
     h('span.flag', 'Live rounds'),
     h('div', h('b', t.name), h('span', `${usd(t.min)} to ${usd(t.max)}`), h('small', 'Virtual dealer')),
   );
 
-const WORDS = { 15: 'Fifteen', 18: 'Eighteen', 19: 'Nineteen', 20: 'Twenty' };
+const WORDS = { 18: 'Eighteen', 20: 'Twenty', 21: 'Twenty-one', 22: 'Twenty-two' };
 /** The front banner. It moves on by itself, and stops for good once someone picks a slide. */
 function hero() {
   const surprise = () => {
@@ -52,16 +73,32 @@ function hero() {
         '#14161d',
         'h1',
         'Take a seat at a live table',
-        'Live rounds of roulette and baccarat, against the clock, with a virtual dealer who calls the game.',
+        'Roulette and baccarat against the clock, with a virtual dealer who calls every round.',
         [h('a.btn.white.tall', { href: '#/live/roulette' }, 'Join Elena’s table')],
       ],
       [
-        'hero-slots',
-        '#0b2a3a',
+        'hero-wyrm',
+        '#0b2219',
         'h2',
-        'Three slots, built here',
-        'Open the vault, sink into the Abyss, or keep it classic with Ember Sevens.',
-        [h('a.btn.white.tall', { href: '#/vault' }, 'Play Midnight Vault')],
+        'Wake the dragon',
+        'Up to 117,649 ways, and free spins where the multiplier never comes down.',
+        [h('a.btn.white.tall', { href: '#/wyrm' }, 'Play Wyrmhold')],
+      ],
+      [
+        'hero-fox',
+        '#24103a',
+        'h2',
+        'Ride out the storm',
+        'Every square that wins twice starts to multiply, all the way up to 128×.',
+        [h('a.btn.white.tall', { href: '#/fox' }, 'Play Fox Storm')],
+      ],
+      [
+        'hero-rush',
+        '#2c1409',
+        'h2',
+        'Hold the train',
+        'Lock the strongboxes, collect the board and fill it for the Grand.',
+        [h('a.btn.white.tall', { href: '#/rush' }, 'Play Iron Rush')],
       ],
       [
         'hero',
@@ -86,14 +123,6 @@ function hero() {
         'Every gate in Heist pays more than the last. Get out before one catches you.',
         [h('a.btn.white.tall', { href: '#/heist' }, 'Play Heist')],
       ],
-      [
-        'p-deck',
-        '#1d2230',
-        'h2',
-        'Eight ranks up to Onyx',
-        'Each one brings a bigger daily drop and more back on every bet.',
-        [h('a.btn.white.tall', { href: '#/rewards' }, 'See the ranks')],
-      ],
     ];
   let at = 0,
     timer = 0,
@@ -102,7 +131,7 @@ function hero() {
       h(
         'div.slide',
         { style: `--c:${c}`, role: 'group', 'aria-label': `${i + 1} of ${S.length}` },
-        pic(img, i ? { loading: 'lazy' } : { fetchpriority: 'high' }),
+        i ? pic(img, { loading: 'lazy' }) : moving('vid/elena/hero.mp4', pic(img, { fetchpriority: 'high' })),
         h('div.hero-t', h(tag, title), h('p', text), h('div.row', acts)),
       ),
     ),
@@ -443,16 +472,15 @@ export function lobby(tab = 'lobby') {
           recent.map(x => tile(x)),
         ),
       home
-        ? h(
-            'div.split',
-            shelf('Live tables', 'cam', 'rooms.lives', l.map(liveRoom)),
+        ? [
             shelf(
               'Slots',
               'reels',
-              'games.trio3',
+              'games.big6',
               GAMES.filter(x => x.slot).map(x => tile(x)),
             ),
-          )
+            shelf('Live tables', 'cam', 'rooms.lives', l.map(liveRoom)),
+          ]
         : (tab === 'live' || q) && l.length > 0 && shelf('Live tables', 'cam', 'rooms.lives', l.map(liveRoom), true),
       tab !== 'tables' &&
         g.length > 0 &&

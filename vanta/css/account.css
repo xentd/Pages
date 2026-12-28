@@ -973,3 +973,165 @@ em.race {
   font-stretch: 100%;
   letter-spacing: 0;
 }
+
+/* ---- the cashier ---- */
+.coins {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.coins button,
+.nets button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 46px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--s2);
+  color: var(--soft);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.coins .coin {
+  width: 20px;
+  height: 20px;
+}
+.nets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.nets button {
+  flex: 1 1 auto;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+:is(.coins, .nets) button:hover {
+  background: var(--s3);
+}
+:is(.coins, .nets) button.on {
+  background: var(--s3);
+  color: #fff;
+  box-shadow: inset 0 0 0 1.5px #fff;
+}
+.payload {
+  display: grid;
+  place-items: center;
+  min-height: 190px;
+}
+.payqr {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+.payqr > div:last-child {
+  display: grid;
+  gap: 12px;
+}
+.qr {
+  border-radius: 14px;
+  overflow: hidden;
+  background: #fff;
+  line-height: 0;
+}
+.copyrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--s2);
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.copyrow:hover {
+  background: var(--s3);
+}
+.copyrow code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font:
+    600 14px/1.4 ui-monospace,
+    Menlo,
+    monospace;
+}
+.copyrow svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.payfacts {
+  display: grid;
+  gap: 1px;
+  margin: 0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+.payfacts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  background: var(--s2);
+  font-size: 14.5px;
+}
+.payfacts dt {
+  color: var(--soft);
+}
+.payfacts dd {
+  margin: 0;
+  font-weight: 680;
+  text-align: right;
+}
+.testpay {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1.5px var(--s3);
+}
+.ringp {
+  display: grid;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  margin: 0 auto 6px;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, var(--s1) 86%, #0000 87%),
+    conic-gradient(#1fd47e calc(var(--p) * 360deg), var(--s3) 0);
+}
+.ringp .coin {
+  width: 48px;
+  height: 48px;
+}
+.ringp svg {
+  width: 44px;
+  height: 44px;
+  color: #1fd47e;
+}
+.wtotal.safe::after {
+  content: none;
+}
+@media (max-width: 420px) {
+  .payqr {
+    grid-template-columns: 1fr;
+    justify-items: center;
+  }
+  .payqr .qr {
+    width: 176px;
+  }
+  .payqr > div:last-child {
+    width: 100%;
+  }
+}

@@ -1265,45 +1265,30 @@ main {
   height: 18px;
 }
 .foot {
-  background: var(--rail);
-  margin-top: 12px;
+  margin-top: 40px;
+  padding: 34px var(--pad) 40px;
+  background: var(--s1);
+  color: var(--mute);
+  font-size: 15px;
+  line-height: 1.55;
 }
 .foot > div {
-  max-width: 1320px;
-  margin: 0 auto;
-  padding: 30px var(--pad) 34px;
-  display: flex;
-  gap: 16px 60px;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  color: var(--mute);
-  font-size: 14px;
+  max-width: 1500px;
+  margin-inline: auto;
 }
-.foot b {
-  color: #fff;
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  margin-bottom: 8px;
-  font-weight: 700;
-}
-.foot b i {
+.foot i {
   font-style: normal;
-  font-size: 12.5px;
-  width: 32px;
-  height: 32px;
-  border: 2px solid var(--line2);
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
+  color: #fff;
+  font-weight: 750;
 }
 .foot p {
-  max-width: 66ch;
+  max-width: 78ch;
+  margin: 0;
 }
-.foot > div > img {
-  height: 16px;
-  margin-top: 8px;
-  opacity: 0.5;
+.foot img {
+  height: 22px;
+  width: auto;
+  margin-bottom: 12px;
 }
 
 /* dialogs */
@@ -1606,6 +1591,18 @@ kbd {
   justify-items: end;
   max-width: calc(100vw - 32px);
   pointer-events: none;
+}
+.toasts[popover] {
+  inset: auto 20px 20px auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  background: none;
+  color: inherit;
+}
+.toasts[popover]:not(:popover-open) {
+  display: none;
 }
 .toast {
   background: #fff;
@@ -2405,11 +2402,10 @@ kbd {
   .ingame .logo .v {
     display: none !important;
   }
-  .toasts {
-    right: 12px;
-    left: 12px;
-    top: calc(68px + var(--st));
-    bottom: auto;
+  .toasts,
+  .toasts[popover] {
+    inset: calc(68px + var(--st)) 12px auto;
+    width: auto;
     justify-items: center;
   }
   .chat {
