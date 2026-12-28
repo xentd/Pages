@@ -21,6 +21,20 @@ A round isn't stored as a picture of its cards or tiles. It's stored as a seed, 
 
 Results come from HMAC-SHA256 of the server seed over `client seed:bet number:block`, 32 bits at a time. Server seeds are 32 random bytes. The player sees the hash of the seed in play **and** of the next one, so neither can be swapped after a client seed is chosen. Seeds are encrypted with AES-256-GCM until revealed, and can't be revealed while a round is open.
 
+## Live tables
+
+A live table runs one round at a time for everyone sitting there. When a round opens, the server makes a seed for it and publishes the hash, before anyone can bet. When betting closes, one database transaction works out the result from that seed, settles every bet and reveals the seed. The result can't be changed to suit the bets, because the hash was already public, and nobody can see it early, because every answer about an open live bet leaves it out.
+
+The server's clock decides what was in time. A bet names the round it's for, so a late one is refused and never slips into the next. If the server stops part way through, the round is settled from the same seed when it starts again. Tables only run while somebody is watching.
+
+The dealers are virtual and only announce what the server decided.
+
+## Slots
+
+A whole spin, free spins included, is decided the moment it starts, and the page only plays it back. Ember Sevens and Midnight Vault stop real reels, so their returns are worked out exactly. Abyss refills after each win, so `tests/abyss.c` played 2.5 billion drops of it.
+
+Two rules about how they're shown: what the reels show is what was drawn, with nothing added to look like a near miss, and a spin that pays back less than it cost is shown as a loss.
+
 ## The books
 
 Every movement is a transfer with two or more entries that add up to zero in each asset. Amounts are whole cents. Payouts always round down.
