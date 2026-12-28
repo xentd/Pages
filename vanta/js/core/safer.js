@@ -45,10 +45,10 @@ export function breaks(kind, period, limit, used, extra) {
 }
 
 /* What each kind of money is allowed to do. "live" follows the UK rules for online casino games:
-   five seconds between rounds, no autobet, no faster play, and one game at a time. Slots are capped at 2 a spin, the limit
+   five seconds between rounds, no autobet, no faster play, no buying a slot's feature, and one game at a time. Slots are capped at 2 a spin, the limit
    for players aged 18 to 24, until ages are checked. From 25 it is 5. */
 export const POLICY = {
-  demo: { autobet: true, fast: true, cycle: 0, together: 12 },
-  test: { autobet: true, fast: true, cycle: 0, together: 12 },
-  live: { autobet: false, fast: false, cycle: 5000, together: 1, slotStake: 200 },
+  demo: { autobet: true, fast: true, buy: true, cycle: 0, together: 12 },
+  test: { autobet: true, fast: true, buy: true, cycle: 0, together: 12 },
+  live: { autobet: false, fast: false, buy: false, cycle: 5000, together: 1, slotStake: 200 },
 };

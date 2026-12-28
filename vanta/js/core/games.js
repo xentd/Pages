@@ -82,14 +82,19 @@ const layout = (allowed, most) => params => {
   return { params: { bets: Object.fromEntries(spots) }, stake };
 };
 
+const FREE = { abyss: 'drops', rush: '' };
 const slot = id => ({
-  check: () => ({}),
+  check: p => (p?.buy === true ? (SLOTS[id].buy ? { buy: true } : refuse('This slot has no feature to buy')) : {}),
+  sized: (p, stake) => p.buy && stake % SLOTS[id].buy && refuse(`The feature costs exactly ${SLOTS[id].buy} bets`),
   begin: instant((p, stake, rnd) => {
-    const { total, ...out } = spin(id, rnd);
-    const free = out.screens[0].gift ? out.screens.length - 1 : 0;
+    // buying the feature costs a set number of bets, and everything it pays is counted in those bets
+    const price = p.buy ? SLOTS[id].buy : 1;
+    const { total, ...out } = spin(id, rnd, p.buy);
+    const free = out.screens.length > 1 && out.screens[0].respin == null ? out.screens.length - 1 : 0;
+    const extra = out.hold ? ' with the hold' : free ? ` with ${free} free ${FREE[id] || 'spins'}` : '';
     return {
-      pay: payout(stake, total),
-      note: `${total ? `Paid ${x(total)}` : 'No win'}${free ? ` with ${free} free ${id === 'abyss' ? 'drops' : 'spins'}` : ''}`,
+      pay: payout(stake / price, total),
+      note: `${p.buy ? 'Bought the feature. ' : ''}${total ? `Paid ${x(total / price)}` : 'No win'}${extra}`,
       out,
     };
   }),
@@ -426,6 +431,7 @@ export function check(game, params, stake) {
   const rule = RULES[game];
   const clean = rule.layout ? rule.layout(params) : { params: rule.check(params), stake };
   if (!whole(clean.stake, 1, MAX_STAKE)) refuse('Enter a bet above 0');
+  rule.sized?.(clean.params, clean.stake);
   return clean;
 }
 
