@@ -5,7 +5,7 @@ import * as E from './core/engine.js';
 import { replay } from './core/games.js';
 import { $, h, fill, icon, money, usd, times, val, dialog, field, seg, toggle, toast, chart } from './ui.js';
 import { sfx } from './sound.js';
-import { GAMES, TABLES, byId } from './games/index.js';
+import { GAMES, LIVE, TABLES, byId } from './games/index.js';
 export { wallet } from './wallet.js';
 
 export function stats(float) {
@@ -170,7 +170,7 @@ export function fairness(start = 'seeds', bet = null) {
         const seed = sv.value.trim();
         if (!seed || !cl.value) return fill(out, h('p', 'Fill in both seeds first.'));
         const own = E.sha256hex(seed);
-        if (bet && g.value === b.g) {
+        if (b.params && g.value === b.g) {
           // a real bet: play the whole round again, moves and all, and compare
           const r = replay({
             game: b.g,
@@ -201,6 +201,15 @@ export function fairness(start = 'seeds', bet = null) {
         }
         fill(
           out,
+          // a live round nobody here bet on: check the seed against the hash that was on show
+          b.h &&
+            h(
+              'p.verdict' + (own === b.h ? '.ok' : '.bad'),
+              icon(own === b.h ? 'check' : 'close'),
+              own === b.h
+                ? 'It matches. This is the seed whose hash was on show before the betting closed.'
+                : 'This isn’t the seed whose hash was on show.',
+            ),
           h(
             'div.stats',
             h('div', h('small', 'Result'), h('b', byId[g.value].replay(E.stream(seed, cl.value, +n.value), +p.value))),
@@ -255,6 +264,12 @@ export function search() {
     };
   const all = [
     ...GAMES.map(g => ({ name: g.name, sub: `${g.rtp} return`, bk: 'n-' + g.id, to: g.id })),
+    ...LIVE.map(t => ({
+      name: t.name,
+      sub: `With ${t.host}, virtual dealer`,
+      bk: 'live-' + t.dealer,
+      to: 'live/' + t.id.slice(5),
+    })),
     ...TABLES.map(t => ({
       name: t.name,
       sub: `${usd(t.min)} to ${usd(t.max)}`,
@@ -312,7 +327,7 @@ export function betInfo(r) {
   const check = async e => {
     e.currentTarget.disabled = true;
     try {
-      let seed = store.fair.old.find(o => o.hash === r.h);
+      let seed = r.seed ? { server: r.seed } : store.fair.old.find(o => o.hash === r.h);
       if (!seed && store.fair.hash === r.h) {
         await store.rotate();
         seed = store.fair.old.find(o => o.hash === r.h);

@@ -2,14 +2,15 @@
 import { cents } from '../store.js';
 import { h, amt, short } from '../ui.js';
 import { sfx } from '../sound.js';
-const colour = v => (v >= 5000 ? 'gold' : v >= 1000 ? 'purple' : v >= 500 ? 'green' : v >= 100 ? 'red' : 'blue');
+const colour = v => (v >= 5000 ? 'gold' : v >= 1000 ? 'purple' : v >= 100 ? 'red' : v >= 50 ? 'green' : 'blue');
 export const chipFor = v => `img/chip-${colour(v)}.webp`;
 export function spots(c) {
   const bets = new Map(),
     els = new Map(),
     out = h('b');
   let log = [],
-    locked = false;
+    locked = false,
+    set = {}; // chips already bet at a live table: they stay on the cloth, and can't be picked up
   const total = () => cents([...bets.values()].reduce((a, v) => a + v, 0));
   const clear = h(
       'button.btn',
@@ -57,8 +58,9 @@ export function spots(c) {
   function paint() {
     els.forEach((e, k) => {
       e.querySelector('.stk')?.remove();
-      if (bets.has(k))
-        e.append(h('span.stk', h('img', { src: chipFor(bets.get(k)), alt: '' }), h('b', short(bets.get(k)))));
+      const v = cents((bets.get(k) || 0) + (set[k] || 0));
+      if (v)
+        e.append(h('span.stk' + (bets.has(k) ? '' : '.set'), h('img', { src: chipFor(v), alt: '' }), h('b', short(v))));
     });
     const t = total();
     out.textContent = amt(t);
@@ -82,6 +84,26 @@ export function spots(c) {
     /** The bets as the rules want them: whole cents on each spot. */
     params: () => ({ bets: Object.fromEntries([...bets].map(([k, v]) => [k, Math.round(v * 100)])) }),
     paint,
+    /** Shows what has already been bet, and takes the loose chips off. */
+    settle(placed) {
+      set = placed;
+      bets.clear();
+      log = [];
+      paint();
+    },
+    /** Puts a whole layout of loose chips down at once. */
+    load(all) {
+      const sum = cents(Object.values(all).reduce((a, v) => a + v, 0));
+      if (sum > c.max || sum > c.funds()) return c.broke();
+      bets.clear();
+      log = Object.entries(all);
+      log.forEach(([k, v]) => bets.set(k, v));
+      sfx('chip');
+      paint();
+    },
+    get loose() {
+      return log.length > 0;
+    },
     spot(k, tag, attrs, ...kids) {
       const e = h(tag, { type: 'button', ...attrs, onclick: () => add(k) }, kids);
       els.set(k, e);

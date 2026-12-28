@@ -13,8 +13,12 @@ import tower from './tower.js';
 import wheel from './wheel.js';
 import coinflip from './coinflip.js';
 import poker from './poker.js';
+import { abyss, sevens, vault } from './slots.js';
 export const GAMES = [
   heist,
+  vault,
+  abyss,
+  sevens,
   dice,
   mines,
   crash,
@@ -32,6 +36,9 @@ export const GAMES = [
 ];
 /** Each game's category, its line in the lobby and the colour of its art. */
 const ABOUT = {
+  vault: ['slots', 'Three doors open ten free spins.', '#1c2f66'],
+  abyss: ['slots', 'Every fall takes you deeper, and pays more.', '#075a78'],
+  sevens: ['slots', 'Match two reels and the third spins again.', '#a8260c'],
   heist: ['quick', 'Run the lasers, grab the gem and get out in time.', '#2c3244'],
   dice: ['quick', 'Roll over or under your number', '#1f4fe0'],
   mines: ['quick', 'Find gems, dodge mines', '#e2601c'],
@@ -54,6 +61,8 @@ GAMES.forEach(g => {
 /** The lobby's categories: [key, icon, name]. */
 export const CATS = [
   ['lobby', 'home', 'All games'],
+  ['live', 'cam', 'Live tables'],
+  ['slots', 'reels', 'Slots'],
   ['quick', 'bolt', 'Quick games'],
   ['cards', 'cards', 'Cards'],
   ['wheels', 'wheel', 'Wheels'],
@@ -62,4 +71,4 @@ export const CATS = [
   ['favs', 'starred', 'Favourites'],
 ];
 export const byId = Object.fromEntries(GAMES.map(g => [g.id, g]));
-export { TABLES, tableById } from '../core/catalog.js';
+export { LIVE, TABLES, liveById, tableById } from '../core/catalog.js';

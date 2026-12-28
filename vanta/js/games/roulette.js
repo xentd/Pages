@@ -5,6 +5,29 @@ import { spots } from './spots.js';
 const hue = n => (n === 0 ? 'g' : REDS.has(n) ? 'r' : 'k'),
   A = (Math.PI * 2) / 37,
   TAU = Math.PI * 2;
+/** The betting cloth, shared with the live table. */
+export function rouletteCloth(s, grid) {
+  const cell = (k, text, row, col, cls = '', label) => {
+    const e = s.spot(k, 'button.cl' + cls, { 'aria-label': label || text }, h('span', text));
+    e.style.gridRow = row;
+    e.style.gridColumn = col;
+    grid.append(e);
+  };
+  cell('0', '0', '1 / 4', '1', '.z');
+  for (let n = 1; n <= 36; n++) cell(String(n), String(n), 3 - ((n - 1) % 3), Math.ceil(n / 3) + 1, '.' + hue(n));
+  for (let i = 1; i <= 3; i++) {
+    cell('c' + i, '2:1', 4 - i, 14, '.col2', `2:1 on column ${i}`);
+    cell('d' + i, `${i * 12 - 11} to ${i * 12}`, 4, `${i * 4 - 2} / span 4`);
+  }
+  [
+    ['low', '1–18'],
+    ['even', 'Even'],
+    ['red', 'Red', '.r'],
+    ['black', 'Black', '.k'],
+    ['odd', 'Odd'],
+    ['high', '19–36'],
+  ].forEach(([k, t, q], i) => cell(k, t, 5, `${i * 2 + 2} / span 2`, q));
+}
 export default {
   id: 'roulette',
   name: 'Roulette',
@@ -29,26 +52,7 @@ export default {
       ang = 0.6;
     c.scene.append(h('div.lay.roul', h('div.wheelrow', S.el, badge), grid));
     V.set(rot, ang, 1);
-    const cell = (k, text, row, col, cls = '', label) => {
-      const e = s.spot(k, 'button.cl' + cls, { 'aria-label': label || text }, h('span', text));
-      e.style.gridRow = row;
-      e.style.gridColumn = col;
-      grid.append(e);
-    };
-    cell('0', '0', '1 / 4', '1', '.z');
-    for (let n = 1; n <= 36; n++) cell(String(n), String(n), 3 - ((n - 1) % 3), Math.ceil(n / 3) + 1, '.' + hue(n));
-    for (let i = 1; i <= 3; i++) {
-      cell('c' + i, '2:1', 4 - i, 14, '.col2', `2:1 on column ${i}`);
-      cell('d' + i, `${i * 12 - 11} to ${i * 12}`, 4, `${i * 4 - 2} / span 4`);
-    }
-    [
-      ['low', '1–18'],
-      ['even', 'Even'],
-      ['red', 'Red', '.r'],
-      ['black', 'Black', '.k'],
-      ['odd', 'Odd'],
-      ['high', '19–36'],
-    ].forEach(([k, t, q], i) => cell(k, t, 5, `${i * 2 + 2} / span 2`, q));
+    rouletteCloth(s, grid);
     s.paint();
     if (!calm())
       S.on(dt => {

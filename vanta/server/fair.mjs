@@ -18,6 +18,19 @@ const fresh = (user, state, client) => {
     Date.now(),
   );
 };
+/** A seed for one round of a live table. Its hash is on show before anyone can bet, and it is revealed with the result. */
+export function liveSeed(table) {
+  const secret = randomBytes(32).toString('hex');
+  const hash = sha256hex(secret);
+  return q("INSERT INTO seeds(user,hash,secret,client,state,made) VALUES(0,?,?,?,'active',?) RETURNING *").get(
+    hash,
+    seal(secret, 'seed' + hash),
+    table,
+    Date.now(),
+  );
+}
+export const revealSeed = id =>
+  q("UPDATE seeds SET state='revealed', revealed_at=? WHERE id=? AND user=0").run(Date.now(), id);
 const word = () => randomBytes(6).toString('hex');
 export function newSeeds(user) {
   fresh(user, 'active', word());
@@ -47,7 +60,8 @@ export function takeNonce(user) {
 /** Reveals the seed in play and brings in the next. Never while a round still depends on it. */
 export function rotate(user, client) {
   atomic(() => {
-    if (q("SELECT 1 FROM rounds WHERE user=? AND state='open'").get(user)) refuse(400, 'Finish your open games first');
+    if (q("SELECT 1 FROM rounds WHERE user=? AND state='open' AND live IS NULL").get(user))
+      refuse(400, 'Finish your open games first');
     const old = get(user, 'active');
     q("UPDATE seeds SET state='revealed', revealed_at=? WHERE id=?").run(Date.now(), old.id);
     q("UPDATE seeds SET state='active', client=? WHERE user=? AND state='next'").run(clean(client, 40) || word(), user);

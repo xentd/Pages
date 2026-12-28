@@ -117,6 +117,36 @@ const MIGRATIONS = [
   CREATE TABLE reports(msg INTEGER NOT NULL REFERENCES chat(id) ON DELETE CASCADE, user INTEGER NOT NULL REFERENCES users(id), PRIMARY KEY(msg,user)) STRICT;
   INSERT INTO users(id,name,pass,salt,role,status,made) VALUES(0,'(house)','','','house','closed',0);
   `,
+  // Live tables: a round everyone shares. Its seed belongs to the house, so several bets can point at one seed and number.
+  `
+  CREATE TABLE live(
+    id INTEGER PRIMARY KEY, tbl TEXT NOT NULL, no INTEGER NOT NULL, seed INTEGER NOT NULL REFERENCES seeds(id),
+    state TEXT NOT NULL CHECK(state IN ('bet','play','done')), opened INTEGER NOT NULL, closes INTEGER NOT NULL, ends INTEGER NOT NULL,
+    result TEXT, UNIQUE(tbl,no)
+  ) STRICT;
+  CREATE TRIGGER live_fixed BEFORE UPDATE ON live WHEN OLD.state<>'bet' AND NEW.result IS NOT OLD.result BEGIN SELECT RAISE(ABORT,'a live result can''t be changed'); END;
+  CREATE TRIGGER live_kept BEFORE DELETE ON live BEGIN SELECT RAISE(ABORT,'live rounds can''t be deleted'); END;
+  DROP INDEX seeds_one;
+  CREATE UNIQUE INDEX seeds_one ON seeds(user,state) WHERE state<>'revealed' AND user<>0;
+  CREATE TABLE rounds2(
+    id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, key TEXT NOT NULL, user INTEGER NOT NULL REFERENCES users(id), visit INTEGER NOT NULL REFERENCES visits(id),
+    game TEXT NOT NULL, tbl TEXT, book TEXT NOT NULL, asset TEXT NOT NULL, season INTEGER NOT NULL DEFAULT 0,
+    seed INTEGER NOT NULL REFERENCES seeds(id), client TEXT NOT NULL, nonce INTEGER NOT NULL,
+    params TEXT NOT NULL, moves TEXT NOT NULL DEFAULT '[]', bet INTEGER NOT NULL CHECK(bet>0), staked INTEGER NOT NULL, pay INTEGER NOT NULL DEFAULT 0 CHECK(pay>=0),
+    state TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open','done')), note TEXT, ends INTEGER, started INTEGER NOT NULL, ended INTEGER,
+    live INTEGER REFERENCES live(id), UNIQUE(user,key)
+  ) STRICT;
+  INSERT INTO rounds2 SELECT *, NULL FROM rounds;
+  DROP TABLE rounds;
+  ALTER TABLE rounds2 RENAME TO rounds;
+  CREATE UNIQUE INDEX rounds_nonce ON rounds(seed,nonce) WHERE live IS NULL;
+  CREATE INDEX rounds_user ON rounds(user,id);
+  CREATE INDEX rounds_recent ON rounds(ended) WHERE state='done' AND book='test';
+  CREATE UNIQUE INDEX rounds_open ON rounds(user,game,book) WHERE state='open' AND live IS NULL;
+  CREATE INDEX rounds_live ON rounds(live) WHERE live IS NOT NULL;
+  CREATE TRIGGER rounds_fixed BEFORE UPDATE ON rounds WHEN OLD.state='done' BEGIN SELECT RAISE(ABORT,'settled rounds can''t be changed'); END;
+  CREATE TRIGGER rounds_kept BEFORE DELETE ON rounds BEGIN SELECT RAISE(ABORT,'rounds can''t be deleted'); END;
+  `,
 ];
 
 export function open(file = join(config.data, 'vanta.db')) {

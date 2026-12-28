@@ -22,6 +22,7 @@ const pick = (value, options, fallback) => (options.includes(value) ? value : fa
 
 export const config = {
   port: +(env.PORT || 8787),
+  livePace: +(env.LIVE_PACE || 1), // the tests run live tables faster than real time
   data: DATA,
   site: resolve(dirname(fileURLToPath(import.meta.url)), '..'),
   key: masterKey(),
@@ -32,6 +33,14 @@ export const config = {
   /** "uk" applies the live-money pace rules to test play as well. */
   rules: pick(env.RULES, ['standard', 'uk'], 'standard'),
   proxy: env.TRUST_PROXY === '1',
+  /** Countries that can't join, pay in or play, as two-letter codes: BLOCKED_COUNTRIES=GB,US. The proxy in front says where
+      someone is, in the header named here, and when a list is set, anyone it can't place is turned away too. */
+  closedTo: (env.BLOCKED_COUNTRIES || '')
+    .toUpperCase()
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean),
+  countryHeader: (env.COUNTRY_HEADER || 'cf-ipcountry').toLowerCase(),
   blocked: (env.BLOCKED_WORDS || '')
     .toLowerCase()
     .split(',')

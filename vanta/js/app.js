@@ -5,7 +5,7 @@ import { coinById, inCoin } from './core/coins.js';
 import { live } from './live.js';
 import { social, account, chat, racePage } from './social.js';
 import { paymentMoved } from './wallet.js';
-import { GAMES, byId, tableById } from './games/index.js';
+import { GAMES, byId, liveById, tableById } from './games/index.js';
 import { lobby } from './lobby.js';
 import { gamePage } from './game.js';
 import * as D from './dialogs.js';
@@ -49,7 +49,7 @@ const PAGES = {
   lab: ['Test lab', () => lazy('./lab.js', 'labPage')(load3d)],
   ...(store.online && { race: ['Weekly race', racePage], console: ['Console', lazy('./admin.js', 'adminPage')] }),
 };
-const TABS = ['originals', 'tables', 'quick', 'cards', 'wheels', 'new', 'favs'];
+const TABS = ['originals', 'live', 'slots', 'tables', 'quick', 'cards', 'wheels', 'new', 'favs'];
 
 const go = hash => {
   drawer(false);
@@ -98,7 +98,7 @@ const item = (ic, text, fn, id, tag) =>
 const link = (ic, text, to, tag) => item(ic, text, () => go('#/' + to), to || 'home', tag);
 const duo = [
   h('button', { type: 'button', onclick: () => go('#/') }, 'Casino'),
-  h('button', { type: 'button', onclick: () => go('#/tables') }, 'Tables'),
+  h('button', { type: 'button', onclick: () => go('#/live') }, 'Live'),
 ];
 const card = h('a.rankcard', { href: '#/rewards', onclick: () => drawer(false) });
 const desk = link('shield', 'Console', 'console');
@@ -113,6 +113,7 @@ rail.append(
     'nav.nav',
     { 'aria-label': 'Main' },
     link('home', 'Lobby', ''),
+    link('cam', 'Live tables', 'live'),
     item('search', 'Search', search),
     link('crown', 'VIP and rewards', 'rewards', '1'),
     link('user', 'Your account', 'account'),
@@ -122,6 +123,7 @@ rail.append(
     'nav.nav',
     { 'aria-label': 'Games' },
     h('h4', 'Games'),
+    link('reels', 'Slots', 'slots'),
     GAMES.map(g =>
       item(
         h('img.thumb', { src: `img/n-${g.id}.webp`, alt: '', loading: 'lazy' }),
@@ -283,7 +285,7 @@ $('#foot').append(
         ' offers free, confidential support in the UK.',
       ),
     ),
-    h('p', 'Fifteen original games, each one yours to verify.'),
+    h('p', `${GAMES.length} original games, each one yours to verify.`),
     h('img', { src: 'img/wordmark.svg', alt: 'Vanta' }),
   ),
 );
@@ -307,7 +309,8 @@ function swap(draw, g) {
 function route() {
   const mineNow = ++ticket;
   const [path, sub] = location.hash.replace(/^#\/?/, '').split('/');
-  const g = byId[path];
+  const liveTable = path === 'live' && sub ? liveById['live-' + sub] : null;
+  const g = liveTable ? byId[liveTable.game] : byId[path];
   const page = !g && Object.hasOwn(PAGES, path) ? path : null;
   const tab = TABS.includes(path) ? path : 'lobby';
   leave?.();
@@ -318,38 +321,57 @@ function route() {
     if (mineNow !== ticket) return;
     $('#main').replaceChildren();
     scrollTo(0, 0);
-    if (g) loadGame(g, sub, mineNow);
+    if (g) loadGame(g, sub, mineNow, liveTable);
     else leave = page ? PAGES[page][1](sub) : lobby(tab);
   }, g);
   from = null;
-  document.title = (g ? `${tableById[sub]?.name || g.name} | ` : page ? `${PAGES[page][0]} | ` : '') + 'Vanta Casino';
+  document.title =
+    (g ? `${liveTable?.name || tableById[sub]?.name || g.name} | ` : page ? `${PAGES[page][0]} | ` : '') +
+    'Vanta Casino';
   document.body.classList.toggle('ingame', !!g);
-  const on = g ? (sub ? 'tables' : g.id) : page ? (sub === 'safer' ? 'safer' : page) : tab === 'lobby' ? 'home' : tab;
+  const on = liveTable
+    ? 'live'
+    : g
+      ? sub
+        ? 'tables'
+        : g.id
+      : page
+        ? sub === 'safer'
+          ? 'safer'
+          : page
+        : tab === 'lobby'
+          ? 'home'
+          : tab;
   rail.querySelectorAll('[data-id]').forEach(b => {
     b.classList.toggle('on', b.dataset.id === on);
     if (b.dataset.id === on) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
-  duo.forEach((b, i) => b.classList.toggle('on', (on === 'tables') === !!i));
+  duo.forEach((b, i) => b.classList.toggle('on', (on === 'live') === !!i));
   $('[data-dock=casino]').classList.toggle('on', !g && !page);
   $('[data-dock=rewards]').classList.toggle('on', page === 'rewards');
   $('[data-dock=account]')?.classList.toggle('on', page === 'account');
 }
-async function loadGame(g, sub, mineNow) {
-  const look = tableById[sub]?.game === g.id ? 't-' + tableById[sub].look : 'k-' + g.id;
+async function loadGame(g, sub, mineNow, liveTable) {
+  const name = liveTable?.name || tableById[sub]?.name || g.name;
+  const look = liveTable
+    ? 'live-' + liveTable.dealer
+    : tableById[sub]?.game === g.id
+      ? 't-' + tableById[sub].look
+      : 'k-' + g.id;
   const wait = h(
     'div.loading.art',
     { style: `--c:${g.glow}` },
     h('img.pic', { src: `img/${look}.webp`, alt: '' }),
-    h('p', tableById[sub]?.name || g.name),
+    h('p', name),
     h('i.load'),
   );
   $('#main').append(wait);
   try {
-    const V = await load3d();
+    const [V, live2] = await Promise.all([load3d(), liveTable && import('./table.js')]);
     if (mineNow !== ticket) return;
     wait.remove();
-    leave = gamePage(g, sub, V);
+    leave = liveTable ? live2.tablePage(liveTable.id, V) : gamePage(g, sub, V);
   } catch (e) {
     console.error(e);
     if (mineNow === ticket)

@@ -7,7 +7,8 @@ import { COINS, START, inCoin } from './core/coins.js';
 import { store } from './store.js';
 import { h, $, fill, icon, toast, times } from './ui.js';
 import { sfx, loop, stopLoops, SOUND_NAMES } from './sound.js';
-import { GAMES, TABLES } from './games/index.js';
+import { GAMES, LIVE, TABLES } from './games/index.js';
+import { SLOTS } from './core/slots.js';
 import { RANKS } from './vip.js';
 
 const need = (ok, why) => {
@@ -283,10 +284,14 @@ const TESTS = [
           ...GAMES.flatMap(g => [`k-${g.id}`, `n-${g.id}`]),
           ...GAMES.filter(g => !g.felt).map(g => `room-${g.id}`),
           ...TABLES.map(t => `t-${t.look}`),
+          ...LIVE.map(t => `live-${t.dealer}`),
+          ...Object.entries(SLOTS).flatMap(([id, s]) => s.symbols.map(x => `s-${id}-${x}`)),
           ...COINS.map(c => `c-${c.id}`),
           ...RANKS.flatMap(r => [`rank-${r.id}`, `m-${r.id}`]),
           'hero',
           'hero-heist',
+          'hero-live',
+          'hero-slots',
           'p-target',
           'p-gift',
           'p-shield',

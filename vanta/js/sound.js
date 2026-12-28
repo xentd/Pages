@@ -151,6 +151,44 @@ export function loop(name) {
   playing.add(h);
   return h;
 }
+/** A dealer's spoken line. `done` resolves when it finishes, or after a natural pause when sound is off. */
+export function voice(who, line) {
+  const quiet = ms => {
+    let t;
+    return { stop: () => clearTimeout(t), done: new Promise(f => (t = setTimeout(f, ms))) };
+  };
+  if (!store.state.set.sound || !ac || ac.state !== 'running') return quiet(1600);
+  let node = null;
+  let over = false;
+  const done = (async () => {
+    const k = `voice/${who}/${line}`;
+    const b = ready.get(k) || (await load(k).catch(() => null));
+    if (!b || over) return;
+    await new Promise(f => {
+      node = ac.createBufferSource();
+      const g = ac.createGain();
+      node.buffer = b;
+      g.gain.value = 1;
+      node.connect(g).connect(bus);
+      node.onended = f;
+      node.start();
+      setTimeout(f, b.duration * 1000 + 400); // in case the page is hidden and never hears it end
+    });
+  })();
+  return {
+    done,
+    stop() {
+      over = true;
+      try {
+        node?.stop();
+      } catch {
+        /* already finished */
+      }
+    },
+  };
+}
+/** Fetches lines ahead of time, so the dealer never talks late. */
+export const rehearse = (who, lines) => lines.forEach(l => pull(`voice/${who}/${l}`));
 export const stopLoops = () => [...playing].forEach(h => h.stop());
 document.addEventListener('visibilitychange', () => {
   if (!ac) return;

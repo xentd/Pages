@@ -1,10 +1,11 @@
-/* The rules of all fifteen games, with no page code and no clock of their own.
+/* The rules of every game, with no page code and no clock of their own.
 
    A round is fixed by (server seed, client seed, round number, choices, stake, moves). Replaying those always gives the
    same cards, tiles and payout, so the server, the browser and the fairness checker all run this one file.
    Money is whole cents. Payouts are always rounded down, so tiny bets can't be rounded into a profit. */
 import * as E from './engine.js';
 import { Round as BlackjackRound } from './blackjack.js';
+import { SLOTS, spin } from './slots.js';
 
 export const MAX_STAKE = 1e8; // $1,000,000 in cents
 export const MAX_MULTIPLIER = 1e6;
@@ -81,12 +82,26 @@ const layout = (allowed, most) => params => {
   return { params: { bets: Object.fromEntries(spots) }, stake };
 };
 
+const slot = id => ({
+  check: () => ({}),
+  begin: instant((p, stake, rnd) => {
+    const { total, ...out } = spin(id, rnd);
+    const free = out.screens[0].gift ? out.screens.length - 1 : 0;
+    return {
+      pay: payout(stake, total),
+      note: `${total ? `Paid ${x(total)}` : 'No win'}${free ? ` with ${free} free ${id === 'abyss' ? 'drops' : 'spins'}` : ''}`,
+      out,
+    };
+  }),
+});
+
 export const CRASH_SPEED = 0.15; // the rocket grows by e^(0.15t)
 const crashTime = (multiplier, pace) => Math.ceil((Math.log(multiplier) / CRASH_SPEED / pace) * 1000);
 export const crashAt = (ms, pace) =>
   Math.floor(Math.min(MAX_MULTIPLIER, Math.exp((CRASH_SPEED * pace * ms) / 1000)) * 100 + 1e-9) / 100;
 
 export const RULES = {
+  ...Object.fromEntries(Object.keys(SLOTS).map(id => [id, slot(id)])),
   dice: {
     check: p =>
       whole(p?.t, 2, 98) && typeof p.over === 'boolean'

@@ -6,6 +6,7 @@ import { audit } from './audit.mjs';
 import { refuse } from './util.mjs';
 
 export const GATE = [
+  // Great Britain
   ['licence', 'Remote casino operating licence', 'Gambling Commission'],
   ['software', 'Gambling software licence, for making the games', 'Gambling Commission'],
   ['people', 'Personal management licences for the people in charge', 'Gambling Commission'],
@@ -20,6 +21,15 @@ export const GATE = [
   ['funds', 'Player money kept apart from the company’s', 'A bank'],
   ['disputes', 'An approved service for player disputes', 'An ADR provider'],
   ['privacy', 'ICO registration and a data protection assessment', 'The ICO'],
+  // Curaçao. This doesn't cover players or equipment in Great Britain
+  ['cw-company', 'A Curaçao company, with a managing director who lives there', 'A Curaçao notary', 'cw'],
+  ['cw-people', 'Personal history forms for every owner and key person', 'Curaçao Gaming Authority', 'cw'],
+  ['cw-plan', 'Business plan, source of funds and enough cash to pay prizes', 'Curaçao Gaming Authority', 'cw'],
+  ['cw-care', 'Responsible gambling policy and a disputes service', 'Curaçao Gaming Authority', 'cw'],
+  ['cw-aml', 'Registration in goAML and money-laundering controls', 'Curaçao’s FIU', 'cw'],
+  ['cw-licence', 'Online gaming licence, and its seal', 'Curaçao Gaming Authority', 'cw'],
+  ['cw-block', 'Great Britain and every other closed country blocked, and the block tested', 'An outside tester', 'cw'],
+  ['cw-studio', 'A licensed live studio, if real dealers are wanted', 'The studio', 'cw'],
 ];
 export const LIVE_MONEY = false;
 export function gate() {
@@ -30,8 +40,9 @@ export function gate() {
   );
   return {
     open: LIVE_MONEY,
-    items: GATE.map(([id, title, who]) => ({
+    items: GATE.map(([id, title, who, place = 'gb']) => ({
       id,
+      place,
       title,
       who,
       ...(have[id] && { evidence: have[id].evidence, by: have[id].name, t: have[id].t }),
