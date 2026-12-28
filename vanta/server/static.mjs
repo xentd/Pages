@@ -16,6 +16,7 @@ const TYPES = {
   '.jpg': 'image/jpeg',
   '.woff2': 'font/woff2',
   '.mp3': 'audio/mpeg',
+  '.mp4': 'video/mp4',
   '.wav': 'audio/wav',
   '.txt': 'text/plain; charset=utf-8',
 };
@@ -36,7 +37,7 @@ function add(path) {
   const text = /text|svg|manifest/.test(type);
   files.set(url, { type, body, text, tag: `"${createHash('sha256').update(body).digest('base64url').slice(0, 22)}"` });
 }
-['index.html', 'manifest.webmanifest', 'sw.js', 'css', 'fonts', 'img', 'js', 'sfx'].forEach(add);
+['index.html', 'manifest.webmanifest', 'sw.js', 'css', 'fonts', 'img', 'js', 'sfx', 'vid'].forEach(add);
 
 export function serve(req, res, path, head) {
   const f = files.get(path === '/' ? '/index.html' : path);
@@ -60,10 +61,12 @@ export function serve(req, res, path, head) {
     f.gz ||= gzipSync(f.body);
     [body, head['content-encoding']] = [f.gz, 'gzip'];
   }
-  const range = !head['content-encoding'] && /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''); // Safari asks for sounds in pieces
-  if (range) {
-    const a = +range[1];
-    const b = Math.min(range[2] ? +range[2] : Infinity, body.length - 1);
+  // Safari asks for sounds and films in parts, from the start or counted back from the end
+  const m = !head['content-encoding'] && /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (m && (m[1] || m[2])) {
+    const last = body.length - 1;
+    const a = m[1] ? +m[1] : Math.max(0, body.length - +m[2]);
+    const b = m[1] && m[2] ? Math.min(+m[2], last) : last;
     if (a > b) {
       res.writeHead(416, { ...head, 'content-range': `bytes */${body.length}` });
       return (res.end(), true);

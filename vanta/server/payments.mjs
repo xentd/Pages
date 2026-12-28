@@ -1,7 +1,7 @@
 /* Deposits and withdrawals. Money is only credited when the provider's signed message arrives, never on the page's word,
    and a withdrawal is held in its own account from the moment it's asked for until the provider says it has gone. */
 import { q, atomic } from './db.mjs';
-import { account, post, HOUSE } from './ledger.mjs';
+import { account, post, HOUSE, VAULT } from './ledger.mjs';
 import { audit } from './audit.mjs';
 import { config } from './config.mjs';
 import { code as newCode, limit, refuse } from './util.mjs';
@@ -10,12 +10,10 @@ import { confirm } from './auth.mjs';
 import { walletOf } from './play.mjs';
 import { tell } from './live.mjs';
 import { sandbox, simulatePayment } from './sandbox.mjs';
-import { coinById } from '../js/core/coins.js';
+import { PAY_MAX as MAX, PAY_MIN as MIN, coinById, netOf } from '../js/core/coins.js';
 
 /** Providers that can be used. Live ones would be added here, after the compliance gate has been cleared and removed. */
 const PROVIDERS = { sandbox };
-const MIN = 1000;
-const MAX = 5000000;
 const now = () => Date.now();
 const show = p => ({
   code: p.code,
@@ -29,6 +27,11 @@ const show = p => ({
   made: p.made,
   until: p.until,
   provider: p.provider,
+  net: p.net,
+  tag: p.tag,
+  conf: p.conf,
+  need: p.need,
+  any: !!p.anyway,
 });
 const byId = id => q('SELECT * FROM payments WHERE id=?').get(id);
 
@@ -59,19 +62,45 @@ const read = (u, b) => {
 };
 
 export function deposit(u, b) {
+  // with no amount, the address takes whatever is sent to it
+  const any = b.amount === undefined;
+  if (any) b = { ...b, amount: MIN };
   const asset = read(u, b);
   const id = atomic(() => {
     const again = q('SELECT id FROM payments WHERE user=? AND key=?').get(u.id, b.key);
     if (again) return again.id;
     allowDeposit(u, b.amount);
-    if (q("SELECT COUNT(*) n FROM payments WHERE user=? AND way='in' AND state='waiting'").get(u.id).n >= 5)
-      refuse(400, 'You have five deposits waiting. Pay or let one expire first');
-    const d = sandbox.createDeposit({ asset, amount: b.amount });
+    const net = netOf(asset.toLowerCase(), b.net);
+    if (any) {
+      // one open address for each coin and network, so asking again shows the same one
+      const mine = q(
+        "SELECT id FROM payments WHERE user=? AND way='in' AND state='waiting' AND anyway=1 AND asset=? AND net=? AND until>?",
+      ).get(u.id, asset, net[0], now() + 3e5);
+      if (mine) return mine.id;
+    }
+    if (q("SELECT COUNT(*) n FROM payments WHERE user=? AND way='in' AND state='waiting'").get(u.id).n >= 14)
+      refuse(400, 'You have a lot of deposits waiting. Pay or let one expire first');
+    const d = sandbox.createDeposit({ asset, amount: b.amount, need: net[2] });
     const id = Number(
       q(
-        "INSERT INTO payments(code,key,user,way,book,asset,amount,provider,provider_ref,address,state,made,updated,until) VALUES(?,?,?,'in','test',?,?,?,?,?,'waiting',?,?,?)",
-      ).run(newCode(12), b.key, u.id, asset, b.amount, sandbox.name, d.ref, d.address, now(), now(), d.until)
-        .lastInsertRowid,
+        "INSERT INTO payments(code,key,user,way,book,asset,amount,provider,provider_ref,address,state,made,updated,until,net,tag,need,anyway) VALUES(?,?,?,'in','test',?,?,?,?,?,'waiting',?,?,?,?,?,?,?)",
+      ).run(
+        newCode(12),
+        b.key,
+        u.id,
+        asset,
+        b.amount,
+        sandbox.name,
+        d.ref,
+        d.address,
+        now(),
+        now(),
+        d.until,
+        net[0],
+        d.tag,
+        net[2],
+        any ? 1 : 0,
+      ).lastInsertRowid,
     );
     step(byId(id), 'waiting');
     audit(u.id, u.id, 'deposit started', { code: byId(id).code, asset, amount: b.amount });
@@ -88,6 +117,10 @@ export function pretendToPay(u, b) {
     ) || refuse(404, 'That deposit doesn’t exist');
   const amount = b.amount ?? p.amount;
   if (!Number.isInteger(amount) || amount < 1 || amount > MAX) refuse(400, 'Enter an amount');
+  if (p.anyway) {
+    if (amount < MIN) refuse(400, 'The smallest deposit is $10');
+    allowDeposit(u, amount);
+  }
   if (!simulatePayment(p.provider_ref, amount)) refuse(400, 'That deposit has already been paid');
   return { payment: show(p) };
 }
@@ -116,8 +149,21 @@ export async function withdraw(u, b) {
           : null;
     const id = Number(
       q(
-        "INSERT INTO payments(code,key,user,way,book,asset,amount,provider,address,state,reason,made,updated) VALUES(?,?,?,'out','test',?,?,?,?,?,?,?,?)",
-      ).run(code, b.key, u.id, asset, b.amount, sandbox.name, address, 'review', why, now(), now()).lastInsertRowid,
+        "INSERT INTO payments(code,key,user,way,book,asset,amount,provider,address,state,reason,made,updated,net) VALUES(?,?,?,'out','test',?,?,?,?,?,?,?,?,?)",
+      ).run(
+        code,
+        b.key,
+        u.id,
+        asset,
+        b.amount,
+        sandbox.name,
+        address,
+        'review',
+        why,
+        now(),
+        now(),
+        netOf(asset.toLowerCase(), b.net)[0],
+      ).lastInsertRowid,
     );
     post('withdrawal', u.id, code, [
       [cash, -b.amount],
@@ -140,6 +186,28 @@ function giveBack(p, state, reason) {
     [account(p.user, 'test', p.asset), p.amount],
   ]);
   step(p, state, { reason }, { reason });
+}
+/** Moves money between the balance a player bets from and their vault. Taking it back out needs the password. */
+export async function vault(u, b) {
+  const asset = coinById[String(b.coin).toLowerCase()]?.sym || refuse(400, 'Choose a coin');
+  if (!/^[\w-]{8,40}$/.test(b.key || '')) refuse(400, 'Bad request');
+  if (!Number.isSafeInteger(b.amount) || b.amount < 1) refuse(400, 'Enter an amount');
+  const putIn = b.way === 'in';
+  if (!putIn) await confirm(u, b);
+  atomic(() => {
+    const ref = `${u.id}:${b.key}`;
+    if (q("SELECT 1 FROM transfers WHERE kind IN ('vault in','vault out') AND ref=?").get(ref)) return;
+    const cash = account(u.id, 'test', asset);
+    const safe = account(u.id, 'test', asset, 'cash', VAULT);
+    const [from, to] = putIn ? [cash, safe] : [safe, cash];
+    if (from.balance < b.amount)
+      refuse(400, putIn ? 'You don’t have that much in this coin' : 'Your vault doesn’t hold that much');
+    post(putIn ? 'vault in' : 'vault out', u.id, ref, [
+      [from, -b.amount],
+      [to, b.amount],
+    ]);
+  });
+  return { wallet: walletOf(u.id) };
 }
 /** An operator's decision on a withdrawal waiting for review. Nobody can approve their own. */
 export function review(admin, { code, ok, reason }) {
@@ -165,8 +233,14 @@ export function webhook(name, headers, raw) {
     if (!q('INSERT OR IGNORE INTO webhooks VALUES(?,?,?)').run(name, String(e.id), now()).changes) return null;
     const p = q('SELECT * FROM payments WHERE provider=? AND provider_ref=?').get(name, String(e.ref));
     if (!p || p.asset !== e.asset || !Number.isSafeInteger(e.amount) || e.amount < 1) refuse(400, 'Unknown payment');
-    if (e.type === 'deposit.seen' && p.way === 'in' && ['waiting', 'expired'].includes(p.state)) step(p, 'confirming');
-    else if (
+    if (
+      e.type === 'deposit.seen' &&
+      p.way === 'in' &&
+      (['waiting', 'expired'].includes(p.state) || (p.state === 'confirming' && e.conf > p.conf))
+    ) {
+      const conf = Math.min(p.need, Math.max(0, Number(e.conf) || 0));
+      step(p, 'confirming', { conf }, { conf, settled: e.amount });
+    } else if (
       e.type === 'deposit.confirmed' &&
       p.way === 'in' &&
       ['waiting', 'confirming', 'expired'].includes(p.state)
@@ -177,7 +251,7 @@ export function webhook(name, headers, raw) {
         [account(HOUSE, 'test', p.asset, 'clearing'), -e.amount],
       ]);
       spend(p.user, { deposit: e.amount });
-      step(p, 'done', { amount: e.amount }, { settled: e.amount });
+      step(p, 'done', { amount: e.amount }, { settled: e.amount, conf: p.need });
       audit(0, p.user, 'deposit credited', { code: p.code, amount: e.amount });
     } else if (e.type === 'payout.sent' && p.state === 'sending') {
       post('withdrawal sent', p.user, p.code, [

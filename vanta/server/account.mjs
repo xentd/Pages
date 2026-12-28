@@ -53,7 +53,7 @@ export const visits = (u, before) => {
 };
 const MONEY = `t.kind NOT IN ('bet','raise','settle')`;
 const LINES = where =>
-  `SELECT t.id, t.kind, t.ref, t.t, a.asset coin, e.amount, e.after FROM transfers t JOIN entries e ON e.transfer=t.id JOIN accounts a ON a.id=e.account AND a.owner=t.user AND a.book='test' AND a.kind='cash' WHERE t.user=? AND t.id<? ${where} ORDER BY e.id DESC LIMIT ?`;
+  `SELECT t.id, t.kind, t.ref, t.t, a.asset coin, e.amount, e.after FROM transfers t JOIN entries e ON e.transfer=t.id JOIN accounts a ON a.id=e.account AND a.owner=t.user AND a.book='test' AND a.kind='cash' AND a.season=0 WHERE t.user=? AND t.id<? ${where} ORDER BY e.id DESC LIMIT ?`;
 export function transactions(u, { before, only }, max = 40) {
   const rows = q(LINES(only === 'bets' ? `AND NOT (${MONEY})` : only === 'money' ? `AND ${MONEY}` : '')).all(
     u.id,

@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { boot, PASS, ROOT, wait } from './helper.mjs';
 import { replay, RULES } from '../js/core/games.js';
 import { advise, Round } from '../js/core/blackjack.js';
+import { SLOTS } from '../js/core/slots.js';
 
 let s, owner, ann, bob;
 const GOOD = {
@@ -31,6 +32,9 @@ const GOOD = {
   sevens: {},
   vault: {},
   abyss: {},
+  fox: {},
+  rush: {},
+  wyrm: {},
 };
 const books = async () => {
   const b = (await owner.post('admin/check')).books;
@@ -141,6 +145,23 @@ test('pages are served with strict headers, and server files, tests and data nev
     assert.equal((await s.raw(p)).status, 404, p);
   const part = await s.raw('/sfx/win.mp3', { headers: { range: 'bytes=0-1' } });
   assert.deepEqual([part.status, (await part.arrayBuffer()).byteLength], [206, 2]);
+});
+
+test('films are served, whole or in the parts Safari asks for', async () => {
+  const get = range => s.raw('/vid/elena/idle.mp4', { headers: range ? { range } : {} });
+  const all = Buffer.from(await (await get()).arrayBuffer());
+  const part = await get('bytes=10-99');
+  assert.deepEqual(
+    [part.status, part.headers.get('content-range'), part.headers.get('content-type')],
+    [206, `bytes 10-99/${all.length}`, 'video/mp4'],
+  );
+  assert.deepEqual(Buffer.from(await part.arrayBuffer()), all.subarray(10, 100));
+  assert.deepEqual(Buffer.from(await (await get('bytes=-50')).arrayBuffer()), all.subarray(-50));
+  assert.equal((await get(`bytes=${all.length}-`)).status, 416);
+  const { DEALERS } = await import('./lines.mjs');
+  for (const [id, lines] of Object.entries(DEALERS))
+    for (const l of [...lines, 'idle', 'card'])
+      assert.equal((await s.raw(`/vid/${id}/${l}.mp4`, { method: 'HEAD' })).status, 200, `${id} has no film of ${l}`);
 });
 
 test('roles: players can’t reach the operator’s tools', async () => {
@@ -551,6 +572,8 @@ test('a database from the first version of Vanta moves up without losing a bet',
   const db = new DatabaseSync(join(old.dir, 'vanta.db'));
   db.exec(`DROP TRIGGER live_kept; DROP INDEX rounds_live; DROP INDEX rounds_nonce; DROP INDEX rounds_open; ALTER TABLE rounds DROP COLUMN live; DROP TABLE live;
     CREATE UNIQUE INDEX rounds_open ON rounds(user,game,book) WHERE state='open'; PRAGMA user_version=1`);
+  for (const c of ['net', 'tag', 'conf', 'need', 'anyway']) db.exec(`ALTER TABLE payments DROP COLUMN ${c}`);
+  db.exec('ALTER TABLE sandbox DROP COLUMN need');
   db.close();
   const up = await boot({}, old.dir);
   const jo2 = up.person();
@@ -683,6 +706,94 @@ test('withdrawals: password needed, money held at once, failures come back, and 
   await owner.fund(700000);
   const own = await ask(owner, { amount: 650000 });
   assert.equal((await owner.post('admin/review', { code: own.payment.code, ok: true })).status, 403, 'not your own');
+  await books();
+});
+
+test('deposit addresses: one for each coin and network, any amount over the minimum, counted block by block', async () => {
+  const p = s.person();
+  await p.join('Nettie');
+  const ask = (coin, net) => p.post('deposit', { coin, net, key: randomUUID() });
+  const a = (await ask('usdt', 'ethereum')).payment;
+  assert.deepEqual([a.net, a.need, a.any, a.state], ['ethereum', 3, true, 'waiting']);
+  assert.equal((await ask('usdt', 'ethereum')).payment.code, a.code, 'asking again shows the same address');
+  assert.notEqual((await ask('usdt', 'tron')).payment.address, a.address);
+  assert.equal((await ask('usdt', 'made-up')).payment.net, 'tron', 'an unknown network falls back to the usual one');
+  assert.match((await ask('xrp')).payment.tag, /^\d{9}$/);
+  assert.equal((await p.post('sandbox/pay', { code: a.code, amount: 999 })).status, 400, 'under the minimum');
+  await p.post('sandbox/pay', { code: a.code, amount: 12345 });
+  const seen = new Set();
+  let now;
+  for (let i = 0; i < 800 && now?.state !== 'done'; i++) {
+    now = (await p.get('payments')).list.find(x => x.code === a.code);
+    seen.add(`${now.state} ${now.conf}`);
+    if (now.state !== 'done') assert.equal(await p.balance(), 0, 'nothing is credited early');
+    await wait(15);
+  }
+  assert.equal(await p.balance(), 12345);
+  assert(seen.has('confirming 1') || seen.has('confirming 2'), [...seen].join());
+  assert.notEqual((await ask('usdt', 'ethereum')).payment.code, a.code, 'a used address isn’t given out again');
+  await p.post('safer/limit', { kind: 'deposit', period: 'day', amount: 14000 });
+  const b = (await ask('usdt', 'ethereum')).payment;
+  assert.equal(
+    (await p.post('sandbox/pay', { code: b.code, amount: 5000 })).limit,
+    true,
+    'limits count on any address',
+  );
+  await books();
+});
+
+test('the vault: money in it can’t be bet, and taking it out needs the password', async () => {
+  const p = s.person();
+  await p.join('Vera');
+  await p.fund(50000);
+  const move = (way, amount, more) => p.post('vault', { coin: 'usdt', way, amount, key: randomUUID(), ...more });
+  const key = randomUUID();
+  for (let i = 0; i < 3; i++) await p.post('vault', { coin: 'usdt', way: 'in', amount: 30000, key });
+  assert.equal(await p.balance(), 20000, 'the same request counts once');
+  assert.equal((await p.get('start')).me.wallet.vault.USDT, 30000);
+  assert.equal((await p.play('dice', GOOD.dice, 20001)).funds, true);
+  assert.equal((await move('in', 20001)).status, 400);
+  assert.equal((await move('out', 100)).status, 403, 'no password');
+  assert.equal((await move('out', 30001, { pass: PASS })).status, 400);
+  assert.equal((await move('out', 30000, { pass: PASS })).status, 200);
+  assert.equal(await p.balance(), 50000);
+  for (const amount of [0, -5, 1.5, '10']) assert.equal((await move('in', amount)).status, 400);
+  const all = await Promise.all(Array.from({ length: 8 }, () => move('in', 10000)));
+  assert.equal(all.filter(x => x.status === 200).length, 5, 'eight at once can’t overdraw');
+  await books();
+});
+
+test('buying a feature: the exact price, a round that can be checked, and only on slots that sell one', async () => {
+  const p = s.person();
+  await p.join('Fenella');
+  await p.fund(3000000);
+  const made = [];
+  for (const [id, S] of Object.entries(SLOTS)) {
+    const was = await p.balance();
+    const x = await p.play(id, { buy: true }, 100 * (S.buy || 1));
+    if (!S.buy) {
+      assert.equal(x.status, 400, id);
+      continue;
+    }
+    assert.equal(x.status, 200, `${id}: ${x.error}`);
+    assert.equal(await p.balance(), was - 100 * S.buy + x.round.pay, id);
+    made.push(x.round);
+    assert.equal((await p.play(id, { buy: true }, 100 * S.buy + 1)).status, 400, 'not a whole number of bets');
+  }
+  assert.equal(made.length, 5);
+  const { old } = await p.post('rotate', { client: 'again' });
+  for (const b of (await p.get('bets')).list) {
+    const again = replay({
+      game: b.g,
+      params: b.params,
+      stake: b.first,
+      server: old[0].server,
+      client: b.c,
+      nonce: b.n,
+      moves: [],
+    });
+    assert.deepEqual([b.params, again.pay], [{ buy: true }, b.p], b.g);
+  }
   await books();
 });
 
@@ -1006,6 +1117,7 @@ test('UK pace rules: five seconds between rounds and no faster play', async () =
   assert.deepEqual([j.me.policy.autobet, j.me.policy.fast], [false, false]);
   await p.fund(5000);
   assert.equal((await p.play('crash', { auto: 1.01, pace: 2.5 }, 100)).status, 400);
+  assert.equal((await p.play('rush', { buy: true }, SLOTS.rush.buy)).status, 400, 'no feature buys');
   assert.equal((await p.play('dice', GOOD.dice, 100)).status, 200);
   assert.equal((await p.play('limbo', GOOD.limbo, 100)).status, 429);
   await wait(5100);
