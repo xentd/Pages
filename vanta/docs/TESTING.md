@@ -6,11 +6,24 @@ Run `npm test`. Results below are from 28 December 2026, on Linux with Node 22 a
 
 **Game maths** (`tests/odds.mjs`): every game's return, by exact calculation where one exists and by up to 6 million simulated rounds where it doesn't; all 2,598,960 poker hands; every Blackjack rule; hashing against Node's own; whole-cent rounding on 120,000 payouts; fixed seeds that must always give the same results.
 
-**The slots** (`tests/slots.mjs`): Ember Sevens returns 96.385% and Midnight Vault 96.542%, both worked out exactly. Abyss returns 96.416%, give or take 0.015%, from 2.5 billion drops of a C copy of the rules (`tests/abyss.c`), which the test checks against the real ones.
+**The slots** (`tests/slots.mjs`): two are worked out exactly. The other four win by touching, falling or holding, so C copies of their rules (`tests/abyss.c`, `tests/more.c`) play them, and the test checks that the copies still use the real numbers and agree with the real rules.
 
-**The server** (`tests/server.test.mjs`): 38 tests against real servers. Every game replayed from its revealed seed; live tables, where the result stays hidden until betting closes and everyone at the table is settled once; closed countries; hidden information; bad bets; bets, taps and cash-outs sent many times at once; two servers on one database; forged, altered, stale and repeated payment messages; limits, breaks and self-exclusion; two-step codes; roles; cross-site requests; a server killed mid-game; backup and restore; a database edited by hand; the live-money gate.
+| Slot | Return | Buying the feature | How |
+| --- | --- | --- | --- |
+| Ember Sevens | 96.385% | Not sold | Exact |
+| Midnight Vault | 96.542% | 95.997% | Exact, before the 5,000× ceiling |
+| Abyss | 96.416% ± 0.015 | 95.473% ± 0.025 | 2.5 billion spins, 30 million buys |
+| Wyrmhold | 96.938% ± 0.049 | 95.982% ± 0.015 | 400 million spins, 100 million buys |
+| Fox Storm | 96.108% ± 0.093 | 97.079% ± 0.038 | 250 million spins, 60 million buys |
+| Iron Rush | 96.748% ± 0.048 | 96.549% ± 0.020 | 900 million spins, 200 million buys |
 
-**In the browser**: all 15 table and instant games and both live tables played by pressing their buttons, on phone and desktop sizes, with and without the server, comparing the wallet to the backend each time; the slots’ features (free spins, falls, respin and wheel) played on the version without a server; nine rare Blackjack hands; joining, depositing, verifying, limits, breaks, reminders and two-step sign-in; no overlapping text on the slots at six screen sizes, or on six of the older games at two; no faults found by axe's automatic WCAG 2.2 AA checks; offline play; the 17 checks in the Test lab, including every picture and sound.
+The ± is one standard error. A real return is very likely, but not certain, to be within two of them.
+
+**The server** (`tests/server.test.mjs`): 42 tests against real servers. Every game replayed from its revealed seed; buying a feature; live tables, where the result stays hidden until betting closes and everyone at the table is settled once; closed countries; hidden information; bad bets; bets, taps and cash-outs sent many times at once; two servers on one database; deposit addresses, networks and counted confirmations; the vault; forged, altered, stale and repeated payment messages; limits, breaks and self-exclusion; two-step codes; roles; cross-site requests; a server killed mid-game; backup and restore; an older database moved up to this version; a database edited by hand; the live-money gate. A film exists for every line the dealers say.
+
+**In the browser**, on test money: all 15 table and instant games played by pressing their buttons, on a phone size without the server and a desktop size with it, comparing the wallet to the backend each time; both live tables, with the dealers' films playing; every new slot's features and every feature buy; joining, depositing, withdrawing, the vault, limits, breaks, reminders and two-step sign-in; no overlapping text on the three new slots at three screen sizes; no faults found by axe's automatic WCAG 2.2 AA checks on the lobby, new slots, live tables, wallet and account; offline play; the 17 checks in the Test lab.
+
+**By eye**: all 85 dealer films, and the deposit QR codes, which were also read back by a scanner library.
 
 ## Found and fixed
 
@@ -21,6 +34,9 @@ Run `npm test`. Results below are from 28 December 2026, on Linux with Node 22 a
 - Abyss was too small to read on a phone with the browser's bars showing.
 - A running slot total said “Won” while it was still less than the bet. It says “Paid”.
 - Leaving a game part way through ended it. Rounds now wait for you.
+- The server had never been told about the dealers' films, so its copy of the site couldn't play them.
+- A feature bought with a badly sized bet crashed the request. It's now refused.
+- Midnight Vault's bought free spins were labelled 95.4% and return 96.0%.
 - Buttons, labels and scrolling lists that screen readers and keyboards couldn't use properly.
 
 ## Not run
