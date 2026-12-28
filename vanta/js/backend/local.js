@@ -3,7 +3,7 @@
 import { ApiError } from './error.js';
 import { randomSeed, sha256hex } from '../core/engine.js';
 import { check, publicView, replay, RuleError, RULES } from '../core/games.js';
-import { COINS, coinById } from '../core/coins.js';
+import { COINS, PAY_MAX, PAY_MIN, coinById, netOf } from '../core/coins.js';
 import { TOKEN_BET, liveById, tableById } from '../core/catalog.js';
 import { DAY, RAKE_UNIT, rakeback, rankFor, rankPrize, tasksFor, tasksWon, weekOf } from '../core/rewards.js';
 import {
@@ -54,6 +54,8 @@ const fresh = () => ({
   excludedUntil: 0,
   backAt: null,
   topped: 0,
+  vault: {},
+  pays: [],
 });
 /** Brings over a wallet saved by the first version of Vanta. */
 function older() {
@@ -101,6 +103,7 @@ function week() {
 }
 const wallet = () => ({
   balances: { ...s.cash },
+  vault: { ...s.vault },
   race: null,
   wagered: s.wagered,
   rake: s.rake,
@@ -396,6 +399,46 @@ function tableBet(b) {
   return play({ ...b, game: liveById[b.id].game }, t);
 }
 
+// ---- the cashier ----
+/* The same steps as the server's sandbox: an address, coins seen, blocks counted, money added. Nothing leaves the device,
+   and every address starts with SANDBOX, so none can be mistaken for a real one. */
+const BLOCK = 1900;
+const letters = n =>
+  Array.from(crypto.getRandomValues(new Uint8Array(n)), b => (b & 255).toString(16).padStart(2, '0')).join('');
+const cash = b => {
+  const coin = coinOf(b.coin);
+  const amount = b.amount ?? PAY_MIN;
+  if (!Number.isInteger(amount) || amount < PAY_MIN || amount > PAY_MAX) refuse('Amounts are $10 to $50,000');
+  return { coin, amount, net: netOf(coin.toLowerCase(), b.net) };
+};
+const tellPayment = p =>
+  dispatchEvent(new CustomEvent('vanta:payment', { detail: { ...structuredClone(p), wallet: wallet() } }));
+function blockFound(code) {
+  const p = s.pays.find(x => x.code === code);
+  if (!p || !['confirming', 'sending'].includes(p.state)) return;
+  if (p.way === 'out') {
+    const lost = /FAIL$/i.test(p.address);
+    if (lost) move('withdrawal returned', p.coin, p.amount, p.code);
+    Object.assign(
+      p,
+      lost
+        ? { state: 'failed', reason: 'It couldn’t be sent, so it’s back in your wallet' }
+        : { state: 'done', settled: p.amount },
+    );
+  } else if (++p.conf >= p.need) {
+    p.state = 'done';
+    move('deposit', p.coin, p.settled, p.code);
+  } else setTimeout(blockFound, BLOCK, code);
+  save();
+  tellPayment(p);
+}
+for (const p of s.pays) if (['confirming', 'sending'].includes(p.state)) setTimeout(blockFound, BLOCK, p.code);
+function newPayment(p) {
+  s.pays.unshift({ code: 'p' + letters(6), settled: null, reason: null, conf: 0, made: now(), ...p });
+  s.pays.length = Math.min(s.pays.length, 60);
+  return s.pays[0];
+}
+
 // ---- the calls ----
 const page = (list, before, max) => {
   const l = list.filter(x => !before || (x.i || x.id) < +before).slice(0, max);
@@ -448,6 +491,7 @@ const GET = {
       40,
     ),
   safer: controls,
+  payments: () => ({ list: s.pays.slice(0, 60) }),
 };
 const POST = {
   play: b => ({ round: play(b), wallet: wallet() }),
@@ -515,6 +559,60 @@ const POST = {
     if (s.cash[a] < amount) refuse('You don’t have that much to swap');
     move('swap', a, -amount);
     move('swap', b, amount);
+    return { wallet: wallet() };
+  },
+  deposit(b) {
+    allowed();
+    const { coin, amount, net } = cash(b);
+    const any = b.amount === undefined;
+    const open = any && s.pays.find(p => p.any && p.state === 'waiting' && p.coin === coin && p.net === net[0]);
+    return {
+      payment:
+        open ||
+        newPayment({
+          way: 'in',
+          state: 'waiting',
+          coin,
+          amount,
+          any,
+          net: net[0],
+          need: net[2],
+          address: `SANDBOX-${coin}-${letters(10)}`,
+          tag: coin === 'XRP' ? String(1e8 + Math.floor(Math.random() * 9e8)) : null,
+        }),
+    };
+  },
+  'sandbox/pay'({ code, amount }) {
+    allowed();
+    const p = s.pays.find(x => x.code === code && x.way === 'in') || refuse('That deposit doesn’t exist');
+    if (p.state !== 'waiting') refuse('That deposit has already been paid');
+    Object.assign(p, { state: 'confirming', settled: cash({ coin: p.coin, amount: amount ?? p.amount }).amount });
+    setTimeout(blockFound, BLOCK, p.code);
+    return { payment: p };
+  },
+  withdraw(b) {
+    const { coin, amount, net } = cash(b);
+    const address = String(b.address || '').trim();
+    if (!/^SANDBOX-[A-Za-z0-9-]{4,60}$/.test(address))
+      refuse('These are test funds, so only addresses that start with SANDBOX- are accepted. Never enter a real one');
+    if ((s.cash[coin] || 0) < amount) refuse('You don’t have that much in this coin');
+    const p = newPayment({ way: 'out', state: 'sending', coin, amount, net: net[0], need: 1, address, tag: null });
+    move('withdrawal', coin, -amount, p.code);
+    setTimeout(blockFound, BLOCK * 2, p.code);
+    return { payment: p, wallet: wallet() };
+  },
+  vault({ coin, amount, way }) {
+    const c = coinOf(coin);
+    if (!Number.isSafeInteger(amount) || amount < 1) refuse('Enter an amount');
+    if (way === 'in') {
+      if ((s.cash[c] || 0) < amount) refuse('You don’t have that much in this coin');
+      move('vault in', c, -amount);
+      s.vault[c] = (s.vault[c] || 0) + amount;
+    } else {
+      if ((s.vault[c] || 0) < amount) refuse('Your vault doesn’t hold that much');
+      s.vault[c] -= amount;
+      move('vault out', c, amount);
+    }
     return { wallet: wallet() };
   },
   prefer(b) {

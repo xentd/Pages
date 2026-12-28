@@ -123,7 +123,7 @@ export const store = {
     return !!d.me;
   },
   get policy() {
-    return d.me?.policy || info.policy || { autobet: true, fast: true, cycle: 0, together: 12 };
+    return d.me?.policy || info.policy || { autobet: true, fast: true, buy: true, cycle: 0, together: 12 };
   },
   get state() {
     const coin = d.me?.coin || 'usdt';
@@ -202,6 +202,13 @@ export const store = {
       .filter(r => !r.ends && r.game !== 'crash')
       .map(r => ({ game: r.game, table: r.table, bet: r.staked / 100, race: r.race })),
   held: id => pocket(id),
+  /** What is locked away in the vault, in one coin or in all of them. */
+  vaulted: id =>
+    (id ? d.wallet.vault?.[id.toUpperCase()] || 0 : Object.values(d.wallet.vault || {}).reduce((a, b) => a + b, 0)) /
+    100,
+  async vault(coin, amount, way, proof = {}) {
+    apply((await api.post('vault', { coin, amount: toCents(amount), way, key: once(), ...proof })).wallet);
+  },
   total: () => COINS.reduce((a, c) => a + pocket(c.id), 0),
   race: () => (d.wallet.race === null ? null : (d.wallet.race - (unseen.race || 0)) / 100),
   dailyIn: () => Math.max(0, d.wallet.daily + DAY - Date.now()),

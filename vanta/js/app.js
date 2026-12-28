@@ -174,11 +174,7 @@ const pocket = h(
 const money2 = h(
   'div.purse',
   pocket,
-  h(
-    'button.btn.red',
-    { type: 'button', onclick: () => D.wallet(store.online ? 'deposit' : 'coins') },
-    store.online ? 'Deposit' : 'Wallet',
-  ),
+  h('button.btn.red', { type: 'button', onclick: () => D.wallet('deposit') }, 'Deposit'),
 );
 const enter = h(
   'div.purse.enter',
@@ -270,23 +266,51 @@ $('#dock').append(
 );
 
 const help = h('a', { href: 'https://www.gamcare.org.uk/', rel: 'noopener' }, 'GamCare');
+const links = (title, list) =>
+  h(
+    'nav',
+    { 'aria-label': title },
+    h('b', title),
+    list.map(([t, to]) =>
+      typeof to === 'string' ? h('a', { href: to }, t) : h('button', { type: 'button', onclick: to }, t),
+    ),
+  );
 $('#foot').append(
   h(
-    'div',
+    'div.maps',
     h(
       'div',
-      h('b', h('i', '18+'), store.online ? 'Test funds only' : 'Play for fun'),
-      h(
-        'p',
-        store.online
-          ? 'Real-money deposits, withdrawals and bets are switched off. Balances here have no cash value. If gambling is causing you harm, '
-          : 'Vanta uses demo coins only. They have no cash value, and nothing here can be deposited, bought or won. If gambling is causing you harm, ',
-        help,
-        ' offers free, confidential support in the UK.',
-      ),
+      h('img', { src: 'img/wordmark.svg', alt: 'Vanta' }),
+      h('p', `${GAMES.length} original games, each one yours to verify.`),
     ),
-    h('p', `${GAMES.length} original games, each one yours to verify.`),
-    h('img', { src: 'img/wordmark.svg', alt: 'Vanta' }),
+    links('Casino', [
+      ['Slots', '#/slots'],
+      ['Live tables', '#/live'],
+      ['Quick games', '#/quick'],
+      ['Tables', '#/tables'],
+    ]),
+    links('Your account', [
+      ['Wallet', () => (store.ready ? D.wallet() : account())],
+      ['VIP and rewards', '#/rewards'],
+      ['Transactions', '#/account/transactions'],
+      ['Bet history', '#/account/bets'],
+    ]),
+    links('Play safely', [
+      ['Limits and breaks', '#/account/safer'],
+      ['Provably fair', () => D.fairness()],
+      ['Test lab', '#/lab'],
+    ]),
+  ),
+  h(
+    'div.legal',
+    h('i', '18+'),
+    h(
+      'p',
+      h('b', 'Vanta has no gambling licence. '),
+      'It runs on test money, which has no cash value and can’t be bought, paid in for real or cashed out. Real-money deposits, bets and withdrawals are switched off. If gambling is causing you harm, ',
+      help,
+      ' offers free, confidential support in the UK.',
+    ),
   ),
 );
 
@@ -390,6 +414,7 @@ store.on(() => {
   me();
 });
 live.on('payment', paymentMoved);
+addEventListener('vanta:payment', e => paymentMoved(e.detail)); // the same, from the cashier on this device
 addEventListener('vanta:me', route);
 try {
   await store.load();

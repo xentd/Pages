@@ -147,6 +147,15 @@ const MIGRATIONS = [
   CREATE TRIGGER rounds_fixed BEFORE UPDATE ON rounds WHEN OLD.state='done' BEGIN SELECT RAISE(ABORT,'settled rounds can''t be changed'); END;
   CREATE TRIGGER rounds_kept BEFORE DELETE ON rounds BEGIN SELECT RAISE(ABORT,'rounds can''t be deleted'); END;
   `,
+  // The cashier: networks, destination tags, confirmations as they are counted, and addresses that take any amount.
+  `
+  ALTER TABLE payments ADD COLUMN net TEXT;
+  ALTER TABLE payments ADD COLUMN tag TEXT;
+  ALTER TABLE payments ADD COLUMN conf INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE payments ADD COLUMN need INTEGER NOT NULL DEFAULT 1;
+  ALTER TABLE payments ADD COLUMN anyway INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE sandbox ADD COLUMN need INTEGER NOT NULL DEFAULT 1;
+  `,
 ];
 
 export function open(file = join(config.data, 'vanta.db')) {

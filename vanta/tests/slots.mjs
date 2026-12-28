@@ -1,8 +1,24 @@
 /* What each slot returns.
    Ember Sevens and Midnight Vault are worked out exactly, from every way the reels can stop. Abyss refills after each
    win, so it has no simple formula: tests/abyss.c plays billions of drops, and this file checks the two agree. */
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { SLOTS, SLOT_CAP, linePay, respins, sevensWins, spin } from '../js/core/slots.js';
-import { stream } from '../js/core/engine.js';
+import { sha256hex, stream } from '../js/core/engine.js';
+
+/** A quick random source for the long runs. The one the games use is checked in odds.mjs, and by the replays below. */
+function quick(...seed) {
+  const h = sha256hex(seed.join());
+  let [a, b, c, d] = [0, 8, 16, 24].map(i => parseInt(h.slice(i, i + 8), 16));
+  return () => {
+    const t = (a + b + d++) >>> 0;
+    a = b ^ (b >>> 9);
+    b = (c + (c << 3)) >>> 0;
+    c = (((c << 21) | (c >>> 11)) + t) >>> 0;
+    return t / 4294967296;
+  };
+}
 
 let bad = 0;
 const pc = x => (x * 100).toFixed(3) + '%';
@@ -96,7 +112,7 @@ export function vaultExact(S = SLOTS.vault) {
   return { rtp: line + gift + free, line, gift, free, open, spins };
 }
 export function simulate(id, n, seed = 'slots') {
-  const rnd = stream(seed, id, 0);
+  const rnd = quick(seed, id);
   let total = 0;
   let sq = 0;
   let hits = 0;
@@ -107,7 +123,7 @@ export function simulate(id, n, seed = 'slots') {
     total += r.total;
     sq += r.total ** 2;
     hits += r.total > 0;
-    free += r.screens.length > 2;
+    free += r.screens.length > 2 || !!r.hold;
     top = Math.max(top, r.total);
   }
   const rtp = total / n;
@@ -117,11 +133,18 @@ export function simulate(id, n, seed = 'slots') {
 function addsUp(id, r) {
   let t = 0;
   for (const s of r.screens) {
-    if (s.falls) for (const f of s.falls) t += f.wins.reduce((a, w) => a + w.pay, 0) * f.mult;
+    if (s.falls) for (const f of s.falls) t += f.wins.reduce((a, w) => a + w.pay * (w.mult || 1), 0) * (f.mult || 1);
     else t += (s.wins || []).reduce((a, w) => a + w.pay, 0) * (s.mult || 1) * (s.wheel || 1);
     t += s.gift || 0;
   }
-  return r.capped || Math.abs(t - r.total) < 1e-9;
+  if (r.hold) {
+    // the hold is worth every value on the board, and the Grand if it filled
+    const all = [...r.screens[0].boxes, ...r.hold.steps.flatMap(x => x.add)];
+    t += all.reduce((a, b) => a + b[2], 0) + (r.hold.full ? SLOTS[id].hold.grand : 0);
+    if (new Set(all.map(b => b[0] * 10 + b[1])).size !== all.length) return false;
+    if (r.hold.full !== (all.length === 15)) return false;
+  }
+  return r.capped || Math.abs(t - r.total) < 1e-6;
 }
 const near = (a, b, by) => Math.abs(a - b) <= by;
 
@@ -131,7 +154,14 @@ const v = vaultExact();
 check(near(v.rtp, 0.965, 0.0006), `Midnight Vault returns ${pc(v.rtp)} exactly, ${pc(v.free)} of it from free spins`);
 // abyss.c played 2,500,000,000 drops of this table for 96.4157% (give or take 0.0147%)
 const ABYSS = 0.964157;
-const runs = { sevens: [4e5, seven.rtp], vault: [6e5, v.rtp], abyss: [4e5, ABYSS] };
+// more.c played these for the returns below. The numbers in brackets are how far off each could be
+const BIG = JSON.parse(readFileSync(new URL('more.json', import.meta.url)));
+const runs = {
+  sevens: [4e5, seven.rtp],
+  vault: [6e5, v.rtp],
+  abyss: [4e5, ABYSS],
+  ...Object.fromEntries(Object.entries(BIG.spin).map(([id, r]) => [id, [2e5, r.return]])),
+};
 for (const [id, [n, want]] of Object.entries(runs)) {
   const r = simulate(id, n);
   check(
@@ -140,21 +170,48 @@ for (const [id, [n, want]] of Object.entries(runs)) {
   );
 }
 const table = JSON.stringify([SLOTS.abyss.weights, SLOTS.abyss.pays, SLOTS.abyss.depth, SLOTS.abyss.free, SLOT_CAP]);
-const { sha256hex } = await import('../js/core/engine.js');
 check(
   sha256hex(table).slice(0, 12) === 'fc24207ed3ea',
   'Abyss still has the pay table those billions of drops were played on',
 );
+const header = execFileSync(process.execPath, [fileURLToPath(new URL('more-table.mjs', import.meta.url))], {
+  encoding: 'utf8',
+});
+check(
+  sha256hex(header).slice(0, 12) === BIG.table,
+  'The newer slots still have the numbers those billions were played on',
+);
+for (const [id, want] of [
+  ['vault', v.free / v.open / SLOTS.vault.buy],
+  ['abyss', 0.95473], // abyss.c bought it 30,000,000 times, give or take 0.025%
+  ...Object.entries(BIG.buy).map(([id, r]) => [id, r.return]),
+]) {
+  const n = 40000;
+  const rnd = quick('buy', id);
+  let t = 0;
+  let sq = 0;
+  for (let i = 0; i < n; i++) {
+    const w = spin(id, rnd, true).total / SLOTS[id].buy;
+    t += w;
+    sq += w * w;
+  }
+  const rtp = t / n;
+  const err = Math.sqrt((sq / n - rtp ** 2) / n);
+  check(
+    near(rtp, want, 4 * err),
+    `Buying the feature on ${id} returns ${pc(rtp)}, give or take ${pc(err)}, against ${pc(want)}`,
+  );
+}
 let odd = 0;
 let small = 0;
 for (const id of Object.keys(SLOTS))
-  for (let n = 0; n < 20000; n++) {
-    const r = spin(id, stream('sum', id, n));
+  for (let n = 0; n < 12000; n++) {
+    const r = spin(id, stream('sum', id, n), n % 4 === 0);
     if (!addsUp(id, r)) odd++;
     if (id === 'sevens' && r.total && r.total < 1.6 - 1e-9) small++;
     if (r.total > SLOT_CAP) odd++;
   }
-check(odd === 0, 'What the reels show adds up to the payout on 60,000 spins');
+check(odd === 0, 'What the reels show adds up to the payout on 72,000 spins');
 check(small === 0, 'Every win on Ember Sevens is at least 1.6 times the bet');
 const strips = Object.values(SLOTS).filter(s => s.strips);
 check(

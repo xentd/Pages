@@ -2,7 +2,7 @@
    The page only ever sends choices, and is only ever told what the player is allowed to know. */
 import { EventEmitter, once } from 'node:events';
 import { q, atomic } from './db.mjs';
-import { account, post, HOUSE } from './ledger.mjs';
+import { account, post, HOUSE, VAULT } from './ledger.mjs';
 import { config } from './config.mjs';
 import { code as newCode, limit, refuse } from './util.mjs';
 import { takeNonce, seedById, secretOf } from './fair.mjs';
@@ -50,12 +50,16 @@ const accounts = row => ({
 
 export function walletOf(user) {
   const balances = {};
-  for (const a of q("SELECT asset,balance FROM accounts WHERE owner=? AND book='test' AND kind='cash'").all(user))
-    balances[a.asset] = a.balance;
+  const vault = {};
+  for (const a of q("SELECT asset,balance,season FROM accounts WHERE owner=? AND book='test' AND kind='cash'").all(
+    user,
+  ))
+    (a.season === VAULT ? vault : balances)[a.asset] = a.balance;
   const r = q('SELECT * FROM rewards WHERE user=?').get(user);
   const week = weekOf();
   return {
     balances,
+    vault,
     race:
       q("SELECT balance FROM accounts WHERE owner=? AND book='race' AND kind='cash' AND season=?").get(user, week)
         ?.balance ?? null,
@@ -175,6 +179,7 @@ export function start(u, b, live = null) {
     refuse(400, `Bets at this table are $${table.min} to $${table.max}`);
   if (policy.slotStake && Object.hasOwn(SLOTS, b.game) && c.stake > policy.slotStake)
     refuse(400, `Slots are limited to ${policy.slotStake / 100} a spin`);
+  if (c.params.buy && !policy.buy) refuse(400, 'Buying a feature is switched off');
   if (c.params.pace > 1 && !policy.fast) refuse(400, 'Faster play is switched off');
   const asset = race ? 'RACE' : coinById[String(b.coin).toLowerCase()]?.sym || refuse(400, 'Choose a coin');
   let row, r;

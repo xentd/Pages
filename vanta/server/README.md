@@ -13,18 +13,18 @@ Make a key with `node -e "console.log(require('crypto').randomBytes(32).toString
 
 The server hands out the whole site, so there's nothing else to host. Run one copy at a time: chat, live bets and rate limits live in its memory.
 
-| Variable | What it does |
-| --- | --- |
-| `PORT` | Set by most hosts. Defaults to 8787 |
-| `DATA_DIR` | Where the database, key and backups live |
-| `VANTA_KEY` | 64 hex characters. Encrypts unrevealed seeds and two-step secrets. If it's missing, one is made in `DATA_DIR/master.key` |
-| `OWNER_CODE` | Makes the first account the owner. If it's missing, one is printed at start-up |
-| `SIGNUP` | `invite` (the default), `open` or `closed` |
-| `TRUST_PROXY` | Set to `1` behind a host's proxy. It turns on secure cookies and lets rate limits see each visitor |
-| `RULES` | `uk` applies the UK pace rules to test play: five seconds between rounds, no autobet, no faster play |
-| `REVIEW_WITHDRAWALS_OVER` | Withdrawals above this many dollars wait for approval. Defaults to 5000 |
-| `BACKUPS_KEPT` | Defaults to 14 |
-| `BLOCKED_WORDS` | Words to refuse in names and chat, separated by commas |
+| Variable                  | What it does                                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `PORT`                    | Set by most hosts. Defaults to 8787                                                                                      |
+| `DATA_DIR`                | Where the database, key and backups live                                                                                 |
+| `VANTA_KEY`               | 64 hex characters. Encrypts unrevealed seeds and two-step secrets. If it's missing, one is made in `DATA_DIR/master.key` |
+| `OWNER_CODE`              | Makes the first account the owner. If it's missing, one is printed at start-up                                           |
+| `SIGNUP`                  | `invite` (the default), `open` or `closed`                                                                               |
+| `TRUST_PROXY`             | Set to `1` behind a host's proxy. It turns on secure cookies and lets rate limits see each visitor                       |
+| `RULES`                   | `uk` applies the UK pace rules to test play: five seconds between rounds, no autobet, no faster play                     |
+| `REVIEW_WITHDRAWALS_OVER` | Withdrawals above this many dollars wait for approval. Defaults to 5000                                                  |
+| `BACKUPS_KEPT`            | Defaults to 14                                                                                                           |
+| `BLOCKED_WORDS`           | Words to refuse in names and chat, separated by commas                                                                   |
 
 ## Backups
 

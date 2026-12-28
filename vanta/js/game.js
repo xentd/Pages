@@ -49,6 +49,7 @@ export function gamePage(g, tableId, V) {
     },
     paintBet = () => {
       const id = store.state.coin;
+      game?.bet?.();
       worth.textContent = race ? 'Race credits' : `${inCoin(+input.value || 0, id)} ${coinById[id].sym}`;
     };
   input.addEventListener('input', () => paintBet());
@@ -111,14 +112,18 @@ export function gamePage(g, tableId, V) {
       stages.push(S);
       return S;
     },
+    hurry: false,
+    get policy() {
+      return store.policy;
+    },
     get fast() {
-      return store.state.set.fast && store.policy.fast;
+      return (store.state.set.fast || c.hurry) && store.policy.fast;
     },
     bet: () => (g.chips ? chip : cents(+input.value)),
     funds: () => (race ? (store.race() ?? 10000) : store.state.balance),
     broke() {
       toast(race ? 'Not enough race credits for that bet' : 'Not enough balance for that bet');
-      if (!race && store.state.balance < min) D.wallet(store.online ? 'deposit' : 'coins');
+      if (!race && store.state.balance < min) D.wallet('deposit');
       return null;
     },
     /** Shows the player why something was refused, and opens whatever would sort it out. */
@@ -511,6 +516,11 @@ export function gamePage(g, tableId, V) {
         'section.paybox',
         h('h2', 'What it pays'),
         h('p.mute', 'Each figure is a multiple of your whole bet.'),
+        g.facts &&
+          h(
+            'dl.facts',
+            g.facts.map(([k, v]) => h('div', h('dt', k), h('dd', v))),
+          ),
         g.paytable(),
       ),
     shelf('More from Vanta Originals', 'logo', 'games', GAMES.filter(x => x !== g).map(tile)),

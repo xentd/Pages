@@ -27,11 +27,11 @@ A live table runs one round at a time for everyone sitting there. When a round o
 
 The server's clock decides what was in time. A bet names the round it's for, so a late one is refused and never slips into the next. If the server stops part way through, the round is settled from the same seed when it starts again. Tables only run while somebody is watching.
 
-The dealers are virtual and only announce what the server decided.
+The dealers are virtual and only announce what the server decided. Each line has a short film in `vid/`, which starts and ends on the same pose so any two can follow each other. The page fetches the result's film once betting has closed and the result is public.
 
 ## Slots
 
-A whole spin, free spins included, is decided the moment it starts, and the page only plays it back. Ember Sevens and Midnight Vault stop real reels, so their returns are worked out exactly. Abyss refills after each win, so `tests/abyss.c` played 2.5 billion drops of it.
+A whole spin, free spins included, is decided the moment it starts, and the page only plays it back. Ember Sevens and Midnight Vault stop real reels, so their returns are worked out exactly. Abyss refills after each win, so `tests/abyss.c` played 2.5 billion drops of it. The three in `slots-more.js` are measured the same way by `tests/more.c`. Every number is in [`TESTING.md`](TESTING.md).
 
 Two rules about how they're shown: what the reels show is what was drawn, with nothing added to look like a near miss, and a spin that pays back less than it cost is shown as a loss.
 
@@ -56,6 +56,10 @@ Wallets hold US dollar value in a named coin pocket, which is what the wallet ha
 ## Payments
 
 `server/payments.mjs` handles any provider that offers four calls: create a deposit, create a payout, check a signed message, check an address. `server/sandbox.mjs` is the only one there is. It's a stand-in written for Vanta, not a real provider's test system. It behaves like one, with confirmations, signed webhooks over HTTP, retries and failures, and it moves nothing. Its addresses all start with `SANDBOX-`, and withdrawals refuse any that don't.
+
+A player asks for a coin and a network and gets one open address for the pair, which takes any amount over the minimum. Confirmations are counted from the provider's messages, and nothing is credited before the last one. The vault is a second cash account beside the one bets come from, so money in it can't be staked, and taking it out needs the password.
+
+A slot's feature costs a set number of bets. The stake has to be an exact multiple, the payout is worked out on one bet, and the UK rules switch buying off.
 
 Deposits are credited only from a signed webhook, once, for the amount that arrived. Withdrawals need the password again, are held from the moment they're asked for, and can't be cancelled by the player. Large ones, and money that came in and went out with little play, wait for a person. Nobody can approve their own.
 

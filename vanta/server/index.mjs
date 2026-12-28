@@ -75,6 +75,7 @@ const POST = {
   deposit: [player, c => (running(), pay.deposit(c.user, c.body))],
   'sandbox/pay': [player, c => pay.pretendToPay(c.user, c.body)],
   withdraw: [player, c => (running(), pay.withdraw(c.user, c.body))],
+  vault: [player, c => (running(), pay.vault(c.user, c.body))],
   'safer/limit': [player, c => (safer.setLimit(c.user, c.body), safer.controls(c.user))],
   'safer/remind': [player, done(c => safer.setReminder(c.user, c.body.minutes))],
   'safer/seen': [player, done(c => safer.seenReminder(c.user))],

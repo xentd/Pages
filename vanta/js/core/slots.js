@@ -1,15 +1,13 @@
 /* The rules of the slots. Like every other game, a spin is fixed the moment it starts by the seeds and the bet number,
    and what the reels show is exactly what was drawn: no near misses are added, and nothing depends on earlier spins.
    Pays are in multiples of the whole bet. tests/slots.mjs works out what each slot returns. */
-export const SLOT_CAP = 5000; // the most one spin can pay, free spins included
+
+import { SLOT_CAP, pick, linePay, lineWins, sum, find } from './slot-kit.js';
+import { MORE, PLAY_MORE } from './slots-more.js';
+
+export { SLOT_CAP, linePay };
 
 const STRIP = text => text.trim().split(/\s+/);
-const pick = (rnd, weights) => {
-  let at = rnd() * weights.reduce((a, w) => a + w[1], 0);
-  for (const [v, w] of weights) if ((at -= w) < 0) return v;
-  return weights.at(-1)[0];
-};
-
 export const SLOTS = {
   /** Three reels, five lines. Two full reels that match win the third a respin. A full screen spins the wheel. */
   sevens: {
@@ -102,6 +100,7 @@ export const SLOTS = {
       ),
     ],
     free: { need: 3, spins: 10, more: 5, most: 50, pays: [2, 10, 100] },
+    buy: 39, // what it costs to go straight to the free spins, in bets
     dial: [
       [3, 50],
       [5, 30],
@@ -138,9 +137,11 @@ export const SLOTS = {
       star: [0.3, 0.8, 3],
       kelp: [0.2, 0.7, 3],
     },
+    buy: 45,
     depth: [1, 2, 3, 5, 8, 15, 25],
     free: { need: 4, spins: 10, more: 5, most: 50, pays: [3, 5, 50] },
   },
+  ...MORE,
 };
 
 const stops = (S, rnd, from = 0) =>
@@ -148,32 +149,6 @@ const stops = (S, rnd, from = 0) =>
     const at = Math.floor(rnd() * strip.length);
     return Array.from({ length: S.rows }, (_, r) => strip[(at + r) % strip.length]);
   });
-
-/** What the run of symbols along one line pays, reading from the left. A wild stands in for anything but the scatter. */
-export function linePay(S, run) {
-  let wilds = 0;
-  while (run[wilds] === 'wild') wilds++;
-  const pay = (sym, n) => (n < 3 ? 0 : S.pays[sym][n - 3]);
-  const sym = run[wilds];
-  let n = wilds;
-  if (sym && sym !== S.scatter) while (n < run.length && (run[n] === sym || run[n] === 'wild')) n++;
-  const own = pay('wild', wilds);
-  const mixed = sym && sym !== S.scatter ? pay(sym, n) : 0;
-  return own >= mixed ? { pay: own, n: wilds, sym: 'wild' } : { pay: mixed, n, sym };
-}
-function lineWins(S, grid) {
-  const wins = [];
-  S.lines.forEach((rows, i) => {
-    const { pay, n, sym } = linePay(
-      S,
-      rows.map((r, c) => grid[c][r]),
-    );
-    if (pay) wins.push({ line: i, sym, cells: rows.slice(0, n).map((r, c) => [c, r]), pay: pay / S.lines.length });
-  });
-  return wins;
-}
-const sum = wins => wins.reduce((a, w) => a + w.pay, 0);
-const find = (grid, sym) => grid.flatMap((col, c) => col.flatMap((s, r) => (s === sym ? [[c, r]] : [])));
 
 // ---- Ember Sevens ----
 /** One symbol fills the reel, counting wilds. Returns it, 'wild' for a reel of wilds, or null. */
@@ -226,7 +201,7 @@ function sevens(S, rnd) {
 }
 
 // ---- Midnight Vault ----
-function vault(S, rnd) {
+function vault(S, rnd, bought) {
   const spin = mult => {
     const grid = stops(S, rnd);
     const doors = find(grid, S.scatter);
@@ -234,11 +209,11 @@ function vault(S, rnd) {
     const won = sum(wins) * mult;
     return { grid, wins, doors: doors.length, ...(mult > 1 && { mult }), won };
   };
-  const first = spin(1);
+  const first = bought ? { bought, grid: [], wins: [], won: 0 } : spin(1);
   let total = first.won;
   const out = { screens: [first] };
-  if (first.doors >= S.free.need) {
-    first.gift = S.free.pays[Math.min(5, first.doors) - 3];
+  if (bought || first.doors >= S.free.need) {
+    first.gift = bought ? 0 : S.free.pays[Math.min(5, first.doors) - 3];
     total += first.gift;
     let left = S.free.spins;
     let given = left;
@@ -260,7 +235,7 @@ function vault(S, rnd) {
 
 // ---- Abyss ----
 const band = n => (n >= 12 ? 2 : n >= 10 ? 1 : 0);
-function abyss(S, rnd) {
+function abyss(S, rnd, bought) {
   const cell = () => pick(rnd, S.weights);
   /** One drop and every fall after it. `deep` is how far down it starts. */
   const drop = deep => {
@@ -289,11 +264,11 @@ function abyss(S, rnd) {
     s.end = deep;
     return s;
   };
-  const first = drop(0);
+  const first = bought ? { bought, grid: [], wins: [], falls: [], won: 0 } : drop(0);
   let total = first.won;
   const out = { screens: [first] };
-  if (first.pearls >= S.free.need) {
-    first.gift = S.free.pays[Math.min(6, first.pearls) - 4];
+  if (bought || first.pearls >= S.free.need) {
+    first.gift = bought ? 0 : S.free.pays[Math.min(6, first.pearls) - 4];
     total += first.gift;
     let left = S.free.spins;
     let given = left;
@@ -315,9 +290,10 @@ function abyss(S, rnd) {
   return { ...out, total };
 }
 
-const PLAY = { sevens, vault, abyss };
-export function spin(id, rnd) {
-  const out = PLAY[id](SLOTS[id], rnd);
+const PLAY = { sevens, vault, abyss, ...PLAY_MORE };
+/** Plays one spin. `bought` goes straight to the feature, for the price in SLOTS[id].buy. */
+export function spin(id, rnd, bought = false) {
+  const out = PLAY[id](SLOTS[id], rnd, bought && SLOTS[id].buy > 0);
   const capped = out.total >= SLOT_CAP;
   return { ...out, total: capped ? SLOT_CAP : out.total, ...(capped && { capped }) };
 }

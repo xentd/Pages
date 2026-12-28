@@ -74,11 +74,11 @@ async function overview(box) {
           'div.row',
           h(
             'button.btn.red',
-            { type: 'button', onclick: () => wallet(store.online ? 'deposit' : 'coins') },
+            { type: 'button', onclick: () => wallet('deposit') },
             icon(store.online ? 'into' : 'wallet'),
             store.online ? 'Deposit' : 'Open wallet',
           ),
-          store.online && h('button.btn', { type: 'button', onclick: () => wallet('withdraw') }, 'Withdraw'),
+          h('button.btn', { type: 'button', onclick: () => wallet('withdraw') }, 'Withdraw'),
         ),
       ),
       h(
@@ -208,6 +208,8 @@ const KINDS = {
   withdrawal: ['Withdrawal', 'out'],
   'withdrawal returned': ['Withdrawal returned', 'into'],
   swap: ['Swap', 'swap'],
+  'vault in': ['Into the vault', 'lock'],
+  'vault out': ['Out of the vault', 'lock'],
   'daily drop': ['Daily drop', 'gift'],
   rakeback: ['Rakeback', 'percent'],
   'rank prize': ['Rank prize', 'crown'],

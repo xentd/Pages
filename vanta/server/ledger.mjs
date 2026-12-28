@@ -3,6 +3,8 @@ import { q, atomic } from './db.mjs';
 import { COINS } from '../js/core/coins.js';
 
 export const HOUSE = 0;
+/** A player's vault is a second cash account beside the one they play from, told apart by this season number. */
+export const VAULT = -1;
 /* Player wallets hold US dollar value inside a named coin pocket, in cents, exactly as the wallet shows it.
    A native-unit asset (satoshis, or pence for GBP) is one more row here and needs no change to the books. */
 const ASSETS = [...COINS.map(c => [c.sym, `${c.name} pocket, US cents`, 2]), ['RACE', 'Race credits', 2]];

@@ -5,7 +5,7 @@ import { WHEEL, REDS, roulettePays, bacTotal } from './core/engine.js';
 import { LIVE, liveById } from './core/catalog.js';
 import { account } from './social.js';
 import { reminder } from './safer.js';
-import { sfx, loop, rehearse, stopLoops } from './sound.js';
+import { sfx, loop, stopLoops } from './sound.js';
 import { chipFor, spots } from './games/spots.js';
 import { byId } from './games/index.js';
 import { rouletteCloth } from './games/roulette.js';
@@ -83,7 +83,7 @@ export function tablePage(id, V) {
     say: toast,
     broke() {
       toast('Not enough balance for that bet');
-      if (store.state.balance < def.min) D.wallet(store.online ? 'deposit' : 'coins');
+      if (store.state.balance < def.min) D.wallet('deposit');
     },
     main(_, { disabled }) {
       loose = !disabled;
@@ -215,7 +215,8 @@ export function tablePage(id, V) {
       clear: () => W.win(false),
       async play(out) {
         host.say('done');
-        await sleep(1100);
+        host.learn(['n' + out.n]);
+        await sleep(2300);
         view('cam');
         spinning = true;
         const r0 = rot % TAU;
@@ -298,7 +299,8 @@ export function tablePage(id, V) {
       clear,
       async play(g2) {
         host.say('done');
-        await sleep(1100);
+        host.learn(['pthird', 'bthird', 'natural', g2.winner + (g2.winner === 'banker' ? g2.B : g2.P)]);
+        await sleep(2300);
         view('cam');
         await clear();
         const seen = [[], []];
@@ -532,7 +534,7 @@ export function tablePage(id, V) {
   proof.disabled = true;
   s.lock(true);
   paintMoney();
-  rehearse(def.dealer, ['hello', 'bets', 'bets2', 'last', 'done', 'yours']);
+  host.learn(['hello', 'bets', 'bets2', 'last', 'done', 'yours']);
   run();
   const off2 = store.on(paintMoney);
   return () => {

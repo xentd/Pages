@@ -1,6 +1,6 @@
 /* A stand-in payment provider for development. It behaves like a real one, with addresses, confirmations, signed webhooks,
    retries and failures, but it moves nothing. Every address starts with SANDBOX, so none can be mistaken for a real one. */
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { q } from './db.mjs';
 import { config } from './config.mjs';
 import { hmacHex } from './util.mjs';
@@ -13,16 +13,18 @@ const DUE = () => Date.now() + config.sandboxDelay;
 export const sandbox = {
   name: 'sandbox',
   book: 'test',
-  createDeposit({ asset, amount }) {
+  createDeposit({ asset, amount, need = 1 }) {
     const ref = 'dep_' + id(8);
     const address = `SANDBOX-${asset}-${id(10)}`;
-    q("INSERT INTO sandbox(ref,way,asset,amount,address,state) VALUES(?,'in',?,?,?,'waiting')").run(
+    q("INSERT INTO sandbox(ref,way,asset,amount,address,state,need) VALUES(?,'in',?,?,?,'waiting',?)").run(
       ref,
       asset,
       amount,
       address,
+      need,
     );
-    return { ref, address, until: Date.now() + 36e5 };
+    const tag = asset === 'XRP' ? String(randomInt(1e8, 1e9)) : null;
+    return { ref, address, tag, until: Date.now() + 36e5 };
   },
   createPayout({ asset, amount, address }) {
     const ref = 'pay_' + id(8);
@@ -73,11 +75,19 @@ async function deliver(event, tries = 0) {
 /** Moves waiting payments along: seen, then confirmed; or sent, or failed when the address ends in FAIL. */
 export function tick() {
   for (const p of q('SELECT * FROM sandbox WHERE due IS NOT NULL AND due<=?').all(Date.now())) {
-    const event = type =>
-      deliver({ id: `${p.ref}:${type}`, type, ref: p.ref, amount: p.way === 'in' ? p.paid : p.amount, asset: p.asset });
-    if (p.way === 'in' && p.step === 0) {
-      q('UPDATE sandbox SET step=1, due=? WHERE ref=?').run(DUE(), p.ref);
-      event('deposit.seen');
+    const event = (type, conf) =>
+      deliver({
+        id: `${p.ref}:${type}${conf ? ':' + conf : ''}`,
+        type,
+        ref: p.ref,
+        amount: p.way === 'in' ? p.paid : p.amount,
+        asset: p.asset,
+        ...(conf !== undefined && { conf }),
+      });
+    if (p.way === 'in' && p.step < p.need) {
+      // seen first, then counted one block at a time until there are enough
+      q('UPDATE sandbox SET step=step+1, due=? WHERE ref=?').run(DUE(), p.ref);
+      event('deposit.seen', p.step);
     } else {
       const type = p.way === 'in' ? 'deposit.confirmed' : /FAIL$/i.test(p.address) ? 'payout.failed' : 'payout.sent';
       q('UPDATE sandbox SET state=?, due=NULL WHERE ref=?').run(type === 'payout.failed' ? 'failed' : 'done', p.ref);

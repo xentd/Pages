@@ -15,7 +15,8 @@ gl_FragColor=c*a*e;}`;
 const TALL = 1.7;
 const geo = () => new T.PlaneGeometry(1, TALL);
 
-export function reels(S, { art, cols, rows, size = 0.96, sfx, colour = '#ffcf7a' }) {
+/** `high` is how tall the window is, in cells. Reels can hold different numbers of symbols, which then share it. */
+export function reels(S, { art, cols, rows, high = rows, size = 0.96, sfx, colour = '#ffcf7a' }) {
   const load = new T.TextureLoader();
   const maps = {};
   const loading = Object.entries(art).map(
@@ -26,10 +27,13 @@ export function reels(S, { art, cols, rows, size = 0.96, sfx, colour = '#ffcf7a'
       }),
   );
   const g = geo();
-  const lo = -rows / 2;
-  const hi = rows / 2;
+  const lo = -high / 2;
+  const hi = high / 2;
+  let grid = [];
+  const count = c => grid[c]?.length || rows;
   const X = c => c - (cols - 1) / 2;
-  const Y = r => (rows - 1) / 2 - r;
+  const Y = (r, c = 0) => hi - ((r + 0.5) * high) / count(c);
+  const fit = c => size * Math.min(1.12, Math.max(0.3, (high / count(c)) * (count(c) > rows / 2 ? 1 : 0.9)));
   const cell = () => {
     const m = new T.Mesh(
       g,
@@ -53,6 +57,7 @@ export function reels(S, { art, cols, rows, size = 0.96, sfx, colour = '#ffcf7a'
         premultipliedAlpha: true,
       }),
     );
+    m.base = size;
     m.scale.setScalar(size);
     m.renderOrder = 3;
     m.frustumCulled = false;
@@ -73,12 +78,11 @@ export function reels(S, { art, cols, rows, size = 0.96, sfx, colour = '#ffcf7a'
       return m;
     }),
   );
-  let grid = [];
   const put = (c, r) => reel[c][r + 1];
   const rest = m => {
     m.u.blur.value = m.u.lit.value = m.u.dim.value = 0;
     m.u.a.value = 1;
-    m.scale.setScalar(size);
+    m.scale.setScalar(m.base);
     m.rotation.z = 0;
   };
   const set = g2 => {
@@ -86,9 +90,10 @@ export function reels(S, { art, cols, rows, size = 0.96, sfx, colour = '#ffcf7a'
     grid.forEach((col, c) =>
       reel[c].forEach((m, i) => {
         const r = i - 1;
+        m.base = fit(c);
         rest(m);
-        m.visible = r >= 0 && r < rows;
-        m.position.set(X(c), Y(r), 0);
+        m.visible = r >= 0 && r < col.length;
+        m.position.set(X(c), Y(r, c), 0);
         if (m.visible) show(m, col[r]);
       }),
     );
@@ -147,7 +152,7 @@ export function reels(S, { art, cols, rows, size = 0.96, sfx, colour = '#ffcf7a'
     beat += dt;
     const k = 0.5 + 0.5 * Math.sin(beat * 7);
     for (const m of shine) {
-      m.scale.setScalar(size * (1.05 + 0.05 * k));
+      m.scale.setScalar(m.base * (1.05 + 0.05 * k));
       m.u.lit.value = 0.25 + 0.45 * k;
     }
   });
@@ -156,12 +161,12 @@ export function reels(S, { art, cols, rows, size = 0.96, sfx, colour = '#ffcf7a'
     ribbon.material.uniforms.a.value = 0;
     all(m => {
       m.u.dim.value = m.u.lit.value = 0;
-      m.scale.setScalar(size);
+      m.scale.setScalar(m.base);
     });
   };
   const halo = Array.from({ length: cols }, (_, c) => {
     const h = S.add(glow(colour, 1, 0));
-    h.scale.set(1.9, rows * 1.5, 1);
+    h.scale.set(1.9, high * 1.5, 1);
     h.position.set(X(c), 0, -0.1);
     h.renderOrder = 1;
     return h;
@@ -169,10 +174,10 @@ export function reels(S, { art, cols, rows, size = 0.96, sfx, colour = '#ffcf7a'
 
   S.frame(
     [
-      [-cols / 2, -rows / 2, 0],
-      [cols / 2, -rows / 2, 0],
-      [-cols / 2, rows / 2, 0],
-      [cols / 2, rows / 2, 0],
+      [-cols / 2, lo, 0],
+      [cols / 2, lo, 0],
+      [-cols / 2, hi, 0],
+      [cols / 2, hi, 0],
     ],
     [0, 0, 1],
     0,
@@ -266,7 +271,7 @@ export function reels(S, { art, cols, rows, size = 0.96, sfx, colour = '#ffcf7a'
         m.u.dim.value = on.has(m) ? 0 : 0.75;
         if (!on.has(m)) {
           m.u.lit.value = 0;
-          m.scale.setScalar(size);
+          m.scale.setScalar(m.base);
         }
         m.renderOrder = on.has(m) ? 4 : 3;
       });
@@ -310,7 +315,7 @@ export function reels(S, { art, cols, rows, size = 0.96, sfx, colour = '#ffcf7a'
         230,
         t =>
           dead.forEach(m => {
-            m.scale.setScalar(size * (1 + 0.35 * t));
+            m.scale.setScalar(m.base * (1 + 0.35 * t));
             m.u.a.value = 1 - t;
             m.u.lit.value = 1 - t;
           }),
@@ -323,8 +328,8 @@ export function reels(S, { art, cols, rows, size = 0.96, sfx, colour = '#ffcf7a'
         const stay = grid[c].map((sym, r) => ({ sym, r })).filter(x => !lost.has(x.r));
         const n = lost.size;
         const col = [
-          ...fresh[c].map((sym, i) => ({ sym, y: Y(i - n) + 0.25 * (n - i) })),
-          ...stay.map(x => ({ sym: x.sym, y: Y(x.r) })),
+          ...fresh[c].map((sym, i) => ({ sym, y: Y(i - n, c) + 0.25 * (n - i) })),
+          ...stay.map(x => ({ sym: x.sym, y: Y(x.r, c) })),
         ];
         grid[c] = col.map(x => x.sym);
         col.forEach((x, r) => {
@@ -332,7 +337,7 @@ export function reels(S, { art, cols, rows, size = 0.96, sfx, colour = '#ffcf7a'
           rest(m);
           show(m, x.sym);
           m.position.y = x.y;
-          const to = Y(r);
+          const to = Y(r, c);
           if (Math.abs(to - x.y) > 0.01) drops.push([m, x.y, to, c]);
         });
       }
@@ -357,31 +362,97 @@ export function reels(S, { art, cols, rows, size = 0.96, sfx, colour = '#ffcf7a'
               220 + c * 30,
               t =>
                 col.forEach((m, i) => {
-                  if (i > 0 && i <= rows) m.position.y = Y(i - 1) - t * (rows + 0.6);
+                  if (i > 0 && i <= count(c)) m.position.y = Y(i - 1, c) - t * (high + 0.6);
                 }),
               ease.in2,
             ),
           ),
         );
       set(next);
-      all(m => (m.position.y += rows + 1));
+      all(m => (m.position.y += high + 1));
       await Promise.all(
         reel.map((col, c) =>
           S.tween(
             430 + c * 55,
-            t => col.forEach((m, i) => (m.position.y = Y(i - 1) + (rows + 1 + (rows - i) * 0.25) * (1 - t))),
+            t => col.forEach((m, i) => (m.position.y = Y(i - 1, c) + (high + 1 + (count(c) - i) * 0.25) * (1 - t))),
             t => (t < 0.8 ? (t / 0.8) ** 2 : 1 - Math.sin(((t - 0.8) / 0.2) * Math.PI) * 0.015),
           ).then(() => {
-            col.forEach((m, i) => (m.position.y = Y(i - 1)));
+            col.forEach((m, i) => (m.position.y = Y(i - 1, c)));
             sfx('land', 1);
           }),
         ),
       );
     },
-    at: (c, r) => V3(X(c), Y(r), 0),
+    at: (c, r) => V3(X(c), Y(r, c), 0),
+    /** Locks some cells and puts everything else away. */
+    async lock(cells) {
+      calmDown();
+      const on = new Set(cells.map(([c, r]) => put(c, r)));
+      const off = [];
+      all((m, c, r) => r >= 0 && r < rows && !on.has(m) && off.push(m));
+      await S.tween(380, t =>
+        off.forEach(m => {
+          m.u.a.value = 1 - t;
+          m.scale.setScalar(m.base * (1 - 0.3 * t));
+        }),
+      );
+      off.forEach(m => (m.visible = false));
+    },
+    /** One go at the open cells: they blur past, then most come up empty and some land. add: [[column, row, symbol]] */
+    async respin(open, add, passing) {
+      const land = new Map(add.map(([c, r, sym]) => [put(c, r), sym]));
+      const cells = open.map(([c, r]) => [put(c, r), c, r, Math.random()]);
+      for (const [m] of cells) {
+        rest(m);
+        m.visible = true;
+        m.u.a.value = 0.5;
+        m.u.blur.value = calm() ? 0 : 0.6;
+      }
+      const t0 = cells.map(() => -1);
+      await S.tween(
+        720,
+        t =>
+          cells.forEach(([m, c, r, q], i) => {
+            const at = Math.floor(t * 11 + q * 5);
+            if (at !== t0[i]) show(m, passing[(t0[i] = at) % passing.length]);
+            m.position.y = Y(r, c) + (0.5 - ((t * 11 + q * 5) % 1)) * 0.25;
+            m.u.a.value = 0.5 * (1 - Math.max(0, t - 0.75) * 4);
+          }),
+        t => t,
+      );
+      for (const [m, c, r] of cells) {
+        m.position.y = Y(r, c);
+        m.visible = land.has(m);
+        rest(m);
+        if (m.visible) {
+          show(m, land.get(m));
+          grid[c][r] = land.get(m);
+        }
+      }
+      if (!add.length) return;
+      sfx('land', 1);
+      for (const [c, r] of add)
+        S.fx.burst(V3(X(c), Y(r, c), 0), 16, {
+          colors: [colour, '#fff'],
+          speed: 2.6,
+          gravity: 1.5,
+          life: 0.8,
+          size: 0.11,
+          box: 0.3,
+        });
+      const m = [...land.keys()];
+      await S.tween(300, t => m.forEach(x => x.scale.setScalar(x.base * (1 + 0.45 * (1 - t) ** 2))));
+    },
+    pulse(c, r) {
+      const m = put(c, r);
+      return S.tween(420, t => {
+        m.scale.setScalar(m.base * (1 + 0.28 * Math.sin(t * Math.PI)));
+        m.u.lit.value = Math.sin(t * Math.PI) * 0.8;
+      });
+    },
     bubbles(n = 14, tint = '#9fe8ff') {
       for (let i = 0; i < n; i++)
-        S.fx.burst(V3(rand(-cols / 2, cols / 2), -rows / 2, 0), 1, {
+        S.fx.burst(V3(rand(-cols / 2, cols / 2), lo, 0), 1, {
           colors: [tint],
           speed: 0.4,
           dir: [0, rand(1, 3), 0],
@@ -391,6 +462,18 @@ export function reels(S, { art, cols, rows, size = 0.96, sfx, colour = '#ffcf7a'
         });
     },
     kill: off,
+    /** Things that drift across the front of the reels: petals, embers, dust. */
+    drift(n, { colors, up = false, size: k = 0.1, side = 0.5, life = 4 }) {
+      for (let i = 0; i < n; i++)
+        S.fx.burst(V3(rand(-cols * 0.75, cols * 0.75), up ? lo - 0.4 : hi + 0.4, 0.2), 1, {
+          colors,
+          speed: 0.25,
+          dir: [rand(-side, side), up ? rand(0.6, 1.8) : rand(-1.6, -0.7), 0],
+          gravity: 0,
+          life,
+          size: k * rand(0.6, 1.4),
+        });
+    },
     TAU,
   };
 }

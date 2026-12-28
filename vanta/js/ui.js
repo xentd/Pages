@@ -43,7 +43,14 @@ export const val = (x, id) => h('span.val', coin(id), amt(x, id));
 
 export function toast(text) {
   const t = h('div.toast', text);
-  $('#toasts').append(t);
+  const box = $('#toasts');
+  if (box.showPopover) {
+    // shown again each time, so it always sits above an open dialog
+    box.popover = 'manual';
+    if (box.matches(':popover-open')) box.hidePopover();
+    box.showPopover();
+  }
+  box.append(t);
   while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove();
   setTimeout(() => t.remove(), 3400);
 }
@@ -138,6 +145,9 @@ export function seg(options, value, onchange, cls = '') {
   box.pick = v => {
     value = v;
     paint();
+    const on = box.querySelector('.on');
+    if (on && box.scrollWidth > box.clientWidth)
+      box.scrollLeft = on.offsetLeft - (box.clientWidth - on.offsetWidth) / 2;
   };
   return box;
 }

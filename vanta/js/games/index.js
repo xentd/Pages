@@ -13,12 +13,15 @@ import tower from './tower.js';
 import wheel from './wheel.js';
 import coinflip from './coinflip.js';
 import poker from './poker.js';
-import { abyss, sevens, vault } from './slots.js';
+import { abyss, fox, rush, sevens, vault, wyrm } from './slots.js';
 export const GAMES = [
-  heist,
+  wyrm,
+  fox,
+  rush,
   vault,
   abyss,
   sevens,
+  heist,
   dice,
   mines,
   crash,
@@ -36,6 +39,9 @@ export const GAMES = [
 ];
 /** Each game's category, its line in the lobby and the colour of its art. */
 const ABOUT = {
+  wyrm: ['slots', 'Up to 117,649 ways, and a multiplier that never comes down.', '#0f5a38'],
+  fox: ['slots', 'Clusters that heat the board up to 128×.', '#7a2a6e'],
+  rush: ['slots', 'Lock six strongboxes and hold for the Grand.', '#9a4312'],
   vault: ['slots', 'Three doors open ten free spins.', '#1c2f66'],
   abyss: ['slots', 'Every fall takes you deeper, and pays more.', '#075a78'],
   sevens: ['slots', 'Match two reels and the third spins again.', '#a8260c'],
