@@ -959,3 +959,17 @@ em.race {
     object-position: 50% 50%;
   }
 }
+.gate h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 22px;
+  font-size: 17px;
+}
+.gate h3 span {
+  color: var(--mute);
+  font-size: 14px;
+  font-weight: 540;
+  font-stretch: 100%;
+  letter-spacing: 0;
+}

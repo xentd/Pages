@@ -2,7 +2,7 @@ import { api } from './api.js';
 import { live } from './live.js';
 import { store } from './store.js';
 import { $, h, fill, icon, money, usd, times, val, calm, seg } from './ui.js';
-import { GAMES, TABLES, CATS, byId } from './games/index.js';
+import { GAMES, LIVE, TABLES, CATS, byId } from './games/index.js';
 import * as D from './dialogs.js';
 import { rank, challenges } from './vip.js';
 import { span } from './rewards.js';
@@ -30,6 +30,17 @@ const table = t =>
     h('div', h('b', t.name), h('span', `${usd(t.min)} to ${usd(t.max)}`), h('small', t.note)),
   );
 
+/** A live table's card. */
+export const liveRoom = t =>
+  h(
+    'a.room.liveroom',
+    { href: `#/live/${t.id.slice(5)}` },
+    pic('live-' + t.dealer, { loading: 'lazy' }),
+    h('span.flag', 'Live rounds'),
+    h('div', h('b', t.name), h('span', `${usd(t.min)} to ${usd(t.max)}`), h('small', 'Virtual dealer')),
+  );
+
+const WORDS = { 15: 'Fifteen', 18: 'Eighteen', 19: 'Nineteen', 20: 'Twenty' };
 /** The front banner. It moves on by itself, and stops for good once someone picks a slide. */
 function hero() {
   const surprise = () => {
@@ -37,10 +48,26 @@ function hero() {
     },
     S = [
       [
+        'hero-live',
+        '#14161d',
+        'h1',
+        'Take a seat at a live table',
+        'Live rounds of roulette and baccarat, against the clock, with a virtual dealer who calls the game.',
+        [h('a.btn.white.tall', { href: '#/live/roulette' }, 'Join Elena’s table')],
+      ],
+      [
+        'hero-slots',
+        '#0b2a3a',
+        'h2',
+        'Three slots, built here',
+        'Open the vault, sink into the Abyss, or keep it classic with Ember Sevens.',
+        [h('a.btn.white.tall', { href: '#/vault' }, 'Play Midnight Vault')],
+      ],
+      [
         'hero',
         '#a3122c',
-        'h1',
-        'Fifteen games. All ours.',
+        'h2',
+        `${WORDS[GAMES.length] || GAMES.length} games. All ours.`,
         store.online
           ? 'Every result decided by the server, and every bet yours to check.'
           : `Start with ${usd(START)} in demo coins. No sign-up and no deposit.`,
@@ -395,12 +422,14 @@ export function lobby(tab = 'lobby') {
       g = GAMES.filter(
         x =>
           has(x) &&
+          !(x.slot && !q && tab === 'lobby') && // slots have their own shelf there
           (tab === 'lobby' ||
             tab === 'originals' ||
             q ||
             (tab === 'new' ? x.fresh : tab === 'favs' ? store.state.favs.includes(x.id) : x.cat === tab)),
       ),
       t = TABLES.filter(has),
+      l = LIVE.filter(has),
       home = tab === 'lobby' && !q,
       recent = [...new Set(store.state.rounds.map(r => r.g))].slice(0, 10).map(id => byId[id]);
     fill(
@@ -413,6 +442,18 @@ export function lobby(tab = 'lobby') {
           'games',
           recent.map(x => tile(x)),
         ),
+      home
+        ? h(
+            'div.split',
+            shelf('Live tables', 'cam', 'rooms.lives', l.map(liveRoom)),
+            shelf(
+              'Slots',
+              'reels',
+              'games.trio3',
+              GAMES.filter(x => x.slot).map(x => tile(x)),
+            ),
+          )
+        : (tab === 'live' || q) && l.length > 0 && shelf('Live tables', 'cam', 'rooms.lives', l.map(liveRoom), true),
       tab !== 'tables' &&
         g.length > 0 &&
         h(
@@ -451,6 +492,7 @@ export function lobby(tab = 'lobby') {
       (home || tab === 'tables' || q) && t.length > 0 && shelf('Tables', 'table', 'rooms', t.map(table), !home),
       !g.length &&
         !t.length &&
+        !(l.length && (tab === 'live' || q)) &&
         h(
           'div.none',
           h('b', tab === 'favs' ? 'No favourites yet' : `Nothing matches “${input.value.trim()}”`),

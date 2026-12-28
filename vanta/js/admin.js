@@ -236,7 +236,6 @@ async function house(box) {
   );
 }
 function gateCard(gate, again) {
-  const n = gate.items.filter(i => i.evidence).length;
   const edit = i => {
     const text = h('input.in', {
       maxlength: 200,
@@ -272,27 +271,46 @@ function gateCard(gate, again) {
       'p.mute',
       'This is what has to be in place before real money can be considered. Filling it in doesn’t switch anything on. That needs a reviewed change to the code and the database.',
     ),
-    h('p', h('b', `${n} of ${gate.items.length}`), ' recorded'),
-    h(
-      'ul',
-      gate.items.map(i =>
+    [
+      ['gb', 'Great Britain', 'Needed for any player or equipment in Great Britain, whatever other licences you hold.'],
+      [
+        'cw',
+        'Curaçao',
+        'Covers players elsewhere. It doesn’t cover Great Britain, so those players have to be blocked.',
+      ],
+    ].map(([place, name, note]) => [
+      h(
+        'h3',
+        name,
         h(
-          'li' + (i.evidence ? '.ok' : ''),
-          h('i', icon('check')),
-          h('div', h('b', i.title), h('small', i.evidence ? `${i.evidence}, added by ${i.by}` : i.who)),
-          store.me.role === 'owner' &&
-            h(
-              'button.link',
-              {
-                type: 'button',
-                'aria-label': `${i.evidence ? 'Edit' : 'Add'} proof for ${i.title}`,
-                onclick: () => edit(i),
-              },
-              i.evidence ? 'Edit' : 'Add',
-            ),
+          'span',
+          `${gate.items.filter(i => i.place === place && i.evidence).length} of ${gate.items.filter(i => i.place === place).length} recorded`,
         ),
       ),
-    ),
+      h('p.mute', note),
+      h(
+        'ul',
+        gate.items
+          .filter(i => i.place === place)
+          .map(i =>
+            h(
+              'li' + (i.evidence ? '.ok' : ''),
+              h('i', icon('check')),
+              h('div', h('b', i.title), h('small', i.evidence ? `${i.evidence}, added by ${i.by}` : i.who)),
+              store.me.role === 'owner' &&
+                h(
+                  'button.link',
+                  {
+                    type: 'button',
+                    'aria-label': `${i.evidence ? 'Edit' : 'Add'} proof for ${i.title}`,
+                    onclick: () => edit(i),
+                  },
+                  i.evidence ? 'Edit' : 'Add',
+                ),
+            ),
+          ),
+      ),
+    ]),
   );
 }
 async function people(box) {

@@ -51,6 +51,9 @@ const POOL = [
   ['dice', 15, 3500],
   ['crash', 25, 6000],
   ['mines', 20, 5000],
+  ['vault', 40, 6000],
+  ['abyss', 25, 5000],
+  ['sevens', 20, 4000],
 ];
 /** Eight challenges a week, the same for everyone. */
 export const tasksFor = week =>

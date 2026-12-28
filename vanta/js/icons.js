@@ -1,5 +1,10 @@
 // One 24px icon set. Strings are path data; entries with `f` are filled.
 const S = {
+  cam: 'M3 7h12v10H3zM15 11l6-3.500v9L15 13',
+  reels: 'M3 5h18v14H3zM9 5v14M15 5v14M5 12h2M11 12h2M17 12h2',
+  sevens: 'M6 5h12l-6.500 14M9 12h6',
+  vault: 'M4 4h16v16H4zM12 8a4 4 0 100 8 4 4 0 000-8zM12 5.500V8M12 16v2.500M5.500 12H8M16 12h2.500',
+  abyss: 'M3 8c3-3 6 3 9 0s6-3 9 0M3 13c3-3 6 3 9 0s6-3 9 0M12 16v5M9.500 18.500L12 21l2.500-2.500',
   wallet: 'M4 7.500V18a2 2 0 002 2h13a1 1 0 001-1V9.500a1 1 0 00-1-1H6a2 2 0 010-4h11v4M16 14.200h.01',
   into: 'M12 4v11M7 10.500l5 5 5-5M4 20h16',
   out: 'M12 16V5M7 9.500l5-5 5 5M4 20h16',

@@ -34,7 +34,8 @@ async function steady(path, body) {
 const remote = {
   online: true,
   get: path => call('GET', path),
-  post: (path, body) => (['play', 'move', 'wait'].includes(path) ? steady(path, body) : call('POST', path, body)),
+  post: (path, body) =>
+    ['play', 'table/bet', 'move', 'wait'].includes(path) ? steady(path, body) : call('POST', path, body),
 };
 export const api = API ? remote : (await import('./backend/local.js')).local;
 /** A fresh name for a request, so sending it twice counts once. */

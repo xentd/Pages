@@ -56,3 +56,35 @@ export const TABLES = [
   },
 ];
 export const tableById = Object.fromEntries(TABLES.map(t => [t.id, t]));
+
+/* Live tables: one round at a time, the same result for everyone sitting there. `bet` and `play` are how long each part
+   lasts, in milliseconds. The dealers are virtual, and every page that shows one says so. */
+export const LIVE = [
+  {
+    id: 'live-roulette',
+    look: 'live-roulette',
+    game: 'roulette',
+    name: 'Live Roulette',
+    dealer: 'elena',
+    host: 'Elena',
+    min: 5,
+    max: 10000,
+    bet: 16000,
+    play: 15000,
+  },
+  {
+    id: 'live-baccarat',
+    look: 'live-baccarat',
+    game: 'baccarat',
+    name: 'Live Baccarat',
+    dealer: 'marcus',
+    host: 'Marcus',
+    min: 5,
+    max: 25000,
+    bet: 15000,
+    play: 16000,
+  },
+];
+export const liveById = Object.fromEntries(LIVE.map(t => [t.id, t]));
+/** Any bet that a table's own rules accept, used to work out a round nobody has bet on. */
+export const TOKEN_BET = { roulette: { bets: { red: 1 } }, baccarat: { bets: { tie: 1 } } };

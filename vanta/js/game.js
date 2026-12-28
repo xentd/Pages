@@ -80,7 +80,7 @@ export function gamePage(g, tableId, V) {
               sfx('chip');
             },
           },
-          h('img', { src: v === 10 ? 'img/chip-blue.webp' : v === 50 ? 'img/chip-green.webp' : chipFor(v), alt: '' }),
+          h('img', { src: chipFor(v), alt: '' }),
           h('b', v >= 1000 ? v / 1000 + 'K' : String(v)),
         ),
       ),
@@ -489,7 +489,7 @@ export function gamePage(g, tableId, V) {
     h(
       'section.ginfo',
       h('h1', room?.name || g.name),
-      h('span', room ? `${usd(min)} to ${usd(max)}` : 'Vanta Originals'),
+      h('span', room ? `${usd(min)} to ${usd(max)}` : g.slot ? 'Vanta slot' : 'Vanta Originals'),
       h('span', 'House edge ', h('b', g.edge)),
       goal,
       h(
@@ -506,6 +506,13 @@ export function gamePage(g, tableId, V) {
       ),
       how,
     ),
+    g.paytable &&
+      h(
+        'section.paybox',
+        h('h2', 'What it pays'),
+        h('p.mute', 'Each figure is a multiple of your whole bet.'),
+        g.paytable(),
+      ),
     shelf('More from Vanta Originals', 'logo', 'games', GAMES.filter(x => x !== g).map(tile)),
     b,
   );

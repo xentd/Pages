@@ -28,6 +28,9 @@ const GOOD = {
   poker: {},
   blackjack: {},
   crash: { auto: 1.5, pace: 2.5 },
+  sevens: {},
+  vault: {},
+  abyss: {},
 };
 const books = async () => {
   const b = (await owner.post('admin/check')).books;
@@ -426,6 +429,137 @@ test('blackjack: doubling and splitting take real stakes, and are refused withou
     await finish(ann, round);
   }
   await books();
+});
+
+test('live tables: one result for everyone, sealed before the betting, and hidden until it closes', async () => {
+  const live = await boot({ LIVE_PACE: '0.08' });
+  const [gus, ivy, boss] = [live.person(), live.person(), live.person()];
+  await boss.join('Boss', { invite: 'OWNERCODE' });
+  await gus.join('Gus');
+  await ivy.join('Ivy');
+  await gus.fund(100000);
+  await ivy.fund(100000);
+  const next = async (p, id) => {
+    for (;;) {
+      const t = await p.get('table?id=' + id);
+      if (t.phase === 'bet' && t.left > 700) return t;
+      await wait(60);
+    }
+  };
+  const closed = async (p, id, no) => {
+    for (;;) {
+      const t = await p.get('table?id=' + id);
+      if (t.no === no && t.phase === 'play') return t;
+      assert(t.no <= no, 'missed the round');
+      await wait(40);
+    }
+  };
+  const bet = (p, t, bets, more) =>
+    p.post('table/bet', { id: t.id, no: t.no, params: { bets }, coin: 'usdt', key: randomUUID(), ...more });
+  for (const [id, a, b] of [
+    ['live-roulette', { red: 500, 17: 100 }, { black: 500, 0: 100 }],
+    ['live-baccarat', { player: 500, tie: 100 }, { banker: 600 }],
+  ]) {
+    const t = await next(gus, id);
+    const cash = (await gus.balance()) + 0;
+    assert.equal(t.secret, undefined);
+    assert.equal(t.out, undefined);
+    const key = randomUUID();
+    const one = await bet(gus, t, a, { key });
+    assert.equal(one.status, 200, one.error);
+    assert.deepEqual(
+      [one.round.over, one.round.view, one.round.pay, one.round.note],
+      [false, {}, undefined, undefined],
+    );
+    assert.equal((await bet(gus, t, a, { key })).round.code, one.round.code, 'the same request twice is one bet');
+    assert.equal((await bet(ivy, t, b)).status, 200);
+    // nothing about the result can be coaxed out early
+    assert.equal((await gus.post('move', { code: one.round.code, step: 0, move: { a: 'cash' } })).status, 404);
+    assert.equal((await gus.post('wait', { code: one.round.code })).status, 404);
+    assert.deepEqual((await gus.get('start')).me.open, []);
+    assert.deepEqual(
+      (await gus.get('bets')).list.filter(x => x.n === t.no && x.table === id),
+      [],
+    );
+    const early = await ivy.get('table?id=' + id);
+    assert(!early.out && !early.secret && early.mine.every(m => !m.over));
+    // wrong round, wrong table, too big, and someone signed out
+    assert.equal((await bet(gus, { ...t, no: t.no + 1 }, a)).late, true);
+    assert.equal((await bet(gus, { ...t, id: 'live-poker' }, a)).status, 404);
+    assert.equal((await bet(gus, t, { [Object.keys(a)[0]]: 1e8 })).status, 400);
+    assert.equal((await bet(live.person(), t, a)).status, 401);
+    const end = await closed(gus, id, t.no);
+    assert.equal((await bet(gus, t, a)).late, true, 'no bets once it closes');
+    const ends = await ivy.get('table?id=' + id);
+    assert.deepEqual(end.out, ends.out, 'everyone sees the same result');
+    assert.equal(
+      createHash('sha256').update(end.secret).digest('hex'),
+      t.hash,
+      'the seed is the one that was promised',
+    );
+    for (const m of [...end.mine, ...ends.mine]) {
+      const again = replay({
+        game: m.game,
+        params: m.params,
+        stake: m.bet,
+        server: end.secret,
+        client: id,
+        nonce: t.no,
+      });
+      assert.deepEqual([m.over, m.pay, m.note, m.secret], [true, again.pay, again.note, end.secret]);
+      assert.deepEqual(m.view, again.view());
+    }
+    assert.equal(await gus.balance(), cash - 600 + end.mine[0].pay);
+    assert.deepEqual(end.players.map(p => p.name).sort(), ['Gus', 'Ivy']);
+    assert.equal((await gus.get('bets')).list[0].seed, end.secret);
+    // a player's own seeds are untouched, and can still be rotated
+    assert.equal((await gus.post('rotate', {})).status, 200);
+  }
+  // many bets at once can't overspend, and there's a ceiling on how many
+  const t = await next(ivy, 'live-roulette');
+  const had = await ivy.balance();
+  const all = await Promise.all(Array.from({ length: 20 }, () => bet(ivy, t, { red: 1000 })));
+  const ok = all.filter(r => r.status === 200).length;
+  assert.equal(ok, 12);
+  assert.equal(await ivy.balance(), had - 12000);
+  // the server dies mid-round: the promised seed still decides it
+  await live.stop('SIGKILL');
+  const back = await boot({ LIVE_PACE: '0.08' }, live.dir);
+  await wait(1600);
+  const ivy2 = back.person();
+  ivy2.cookie = ivy.cookie;
+  const mine = (await ivy2.get('bets')).list.filter(x => x.table === 'live-roulette' && x.n === t.no);
+  assert.equal(mine.length, 12);
+  assert(mine.every(m => createHash('sha256').update(m.seed).digest('hex') === t.hash));
+  const boss2 = back.person();
+  boss2.cookie = boss.cookie;
+  assert.deepEqual((await boss2.post('admin/check')).books.faults, []);
+  assert.equal(back.errors, '');
+  await back.end();
+});
+
+test('a database from the first version of Vanta moves up without losing a bet', async () => {
+  const old = await boot();
+  const jo = old.person();
+  await jo.join('Joan');
+  await jo.fund(5000);
+  await jo.play('dice', GOOD.dice, 100);
+  const { round } = await jo.play('mines', GOOD.mines, 100);
+  const before = (await jo.get('bets')).list;
+  await old.stop();
+  // put the tables back as the first version had them
+  const db = new DatabaseSync(join(old.dir, 'vanta.db'));
+  db.exec(`DROP TRIGGER live_kept; DROP INDEX rounds_live; DROP INDEX rounds_nonce; DROP INDEX rounds_open; ALTER TABLE rounds DROP COLUMN live; DROP TABLE live;
+    CREATE UNIQUE INDEX rounds_open ON rounds(user,game,book) WHERE state='open'; PRAGMA user_version=1`);
+  db.close();
+  const up = await boot({}, old.dir);
+  const jo2 = up.person();
+  jo2.cookie = jo.cookie;
+  assert.deepEqual((await jo2.get('bets')).list, before);
+  assert.equal((await jo2.get('start')).me.open[0].code, round.code);
+  assert.equal((await jo2.move(round, { a: 'pick', i: 3 })).status, 200);
+  assert.equal(up.errors, '');
+  await up.end();
 });
 
 test('limits: the server stops the bet, stricter is instant and looser waits a day', async () => {
@@ -839,6 +973,30 @@ test('invite-only: each code works once', async () => {
   const both = await Promise.all([a.join('First', { invite: code }), b.join('Second', { invite: code })]);
   assert.deepEqual(both.map(x => x.status).sort(), [200, 403]);
   await t.end();
+});
+
+test('closed countries can’t join or play, and can still take their money out', async () => {
+  const c = await boot({ BLOCKED_COUNTRIES: 'gb, us', TRUST_PROXY: '1', RATE_LIMITS: '1000' });
+  const from = (country, path, body, cookie = '') =>
+    c.raw('/api/' + path, {
+      method: 'POST',
+      headers: { 'x-vanta': '1', cookie, ...(country && { 'cf-ipcountry': country }) },
+      body: JSON.stringify(body),
+    });
+  const who = name => ({ name, pass: 'plum teapot 47', adult: true });
+  assert.equal((await from('GB', 'signup', who('Brit'))).status, 451);
+  assert.equal((await from('us', 'signup', who('Yank'))).status, 451);
+  assert.equal((await from('', 'signup', who('Ghost'))).status, 451, 'nobody it can’t place');
+  assert.equal((await from('XX', 'signup', who('Ghost'))).status, 451);
+  const ok = await from('CW', 'signup', who('Local'));
+  assert.equal(ok.status, 200);
+  const cookie = ok.headers.get('set-cookie').split(';')[0];
+  for (const path of ['play', 'table/bet', 'deposit', 'claim'])
+    assert.equal((await from('GB', path, {}, cookie)).status, 451, path);
+  // travelling doesn't trap anyone: withdrawing, limits and breaks still answer
+  assert.notEqual((await from('GB', 'withdraw', {}, cookie)).status, 451);
+  assert.equal((await from('GB', 'safer/break', { ms: 864e5 }, cookie)).status, 200);
+  await c.end();
 });
 
 test('UK pace rules: five seconds between rounds and no faster play', async () => {

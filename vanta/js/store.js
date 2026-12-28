@@ -47,7 +47,7 @@ class Table {
       coin: r.coin.toLowerCase(),
     });
     d.open = d.open.filter(x => x.code !== r.code);
-    if (!r.over) d.open.push(r);
+    if (!r.over && !r.table?.startsWith('live-')) d.open.push(r);
     if (r.over && !this.counted) {
       this.counted = true;
       this.key = this.race ? 'race' : this.coin;
@@ -89,7 +89,8 @@ class Table {
       note: this.note,
       params: this.params,
       moves: this.moves,
-      sealed: true,
+      sealed: !this.secret,
+      ...(this.secret && { seed: this.secret }),
     };
     if (!this.race) {
       d.bets.unshift(rec);
@@ -177,6 +178,19 @@ export const store = {
     apply(x.wallet);
     return t;
   },
+  /** A live table as it stands. `seen` holds this page's own bets on the round, by code. */
+  async table(id, seen) {
+    const x = await api.get('table?id=' + id);
+    for (const r of x.mine || []) seen.has(r.code) ? seen.get(r.code).take(r) : seen.set(r.code, new Table(r));
+    if (x.wallet) apply(x.wallet);
+    return x;
+  },
+  async tableBet(id, no, params, stake, coin = this.state.coin) {
+    const x = await api.post('table/bet', { id, no, params, bet: toCents(stake), coin, key: once() });
+    const t = new Table(x.round);
+    apply(x.wallet);
+    return t;
+  },
   /** The round left open in a game, if there is one. */
   waiting(game) {
     const r = d.open.find(x => x.game === game && !x.over);
@@ -217,7 +231,7 @@ export const store = {
   async rotate(client) {
     d.me.fair = await api.post('rotate', { client });
     d.bets.forEach(b => {
-      b.sealed = !d.me.fair.old.some(o => o.hash === b.h);
+      b.sealed = !b.seed && !d.me.fair.old.some(o => o.hash === b.h);
     });
     changed('seed');
   },

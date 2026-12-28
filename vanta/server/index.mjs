@@ -13,6 +13,7 @@ import * as social from './social.mjs';
 import * as account from './account.mjs';
 import * as admin from './admin.mjs';
 import * as live from './live.mjs';
+import * as tables from './tables.mjs';
 import { recordEvidence } from './compliance.mjs';
 import { tick as sandboxTick } from './sandbox.mjs';
 import { checkBooks, quickCheck, running } from './status.mjs';
@@ -39,6 +40,7 @@ const GET = {
     }),
   ],
   feed: [any, () => play.feed()],
+  table: [any, c => tables.table(c)],
   chat: [any, () => ({ list: social.messages(), online: live.online() })],
   race: [any, c => social.race(c.user)],
   bets: [player, c => play.history(c.user.id, c.query)],
@@ -63,6 +65,7 @@ const POST = {
   close: [player, async c => (await auth.closeAccount(c.user, c.body), { token: '' })],
   prefer: [player, done(c => account.prefer(c.user, c.body))],
   play: [player, c => (running(), play.start(c.user, c.body))],
+  'table/bet': [player, c => (running(), tables.bet(c.user, c.body))],
   move: [player, c => (running(), play.move(c.user, c.body))],
   wait: [player, c => play.wait(c.user, c.body)],
   rotate: [player, c => fair.rotate(c.user.id, c.body.client)],
@@ -88,6 +91,9 @@ const POST = {
   'admin/backup': ['admin', c => admin.backupNow(c.user.id)],
   'admin/gate': ['owner', done(c => recordEvidence(c.user, c.body))],
 };
+
+/** What a closed country can't do. Taking money out, limits, breaks and signing out always work. */
+const HERE_ONLY = new Set(['signup', 'play', 'table/bet', 'deposit', 'claim', 'swap', 'race/restart']);
 
 // ---- requests ----
 const CSP =
@@ -196,6 +202,11 @@ const server = http.createServer(async (req, res) => {
       )
         refuse(403, 'Bad request');
     }
+    if (config.closedTo.length && HERE_ONLY.has(name)) {
+      const from = config.proxy && String(req.headers[config.countryHeader] || '').toUpperCase();
+      if (!/^[A-Z]{2}$/.test(from) || from === 'XX' || config.closedTo.includes(from))
+        refuse(451, 'Vanta isn’t open in your country', { closed: true });
+    }
     if (who !== any) {
       if (!user) refuse(401, 'Sign in first');
       if (!admin.atLeast(user, who)) refuse(403, 'You can’t do that');
@@ -242,6 +253,7 @@ const every = (ms, f) =>
     }
   }, ms).unref();
 every(1000, () => (play.sweep(), sandboxTick()));
+every(200, tables.tick);
 every(6e4, pay.expireOld);
 every(36e5, () => (checkBooks(), db.prepare('DELETE FROM sessions WHERE until<?').run(Date.now())));
 every(6e5, () => Date.now() - admin.lastBackup() > 864e5 && admin.backupNow());

@@ -1,0 +1,721 @@
+/* The slots and the live tables. */
+.stage.is-slot {
+  background: #07080c;
+}
+.stage.is-slot > .bgi {
+  transition: filter 0.8s;
+}
+.stage.is-slot.free > .bgi {
+  filter: saturate(1.25) brightness(1.12);
+}
+.slot.lay {
+  position: relative;
+  place-items: center;
+}
+.slotbox {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+  width: 100%;
+  height: 100%;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-height: 0;
+}
+.reels {
+  position: relative;
+  /* as large as the space allows, in the shape of the grid */
+  --ratio: calc((var(--cols) + 0.32) / (var(--rows) + 0.32));
+  aspect-ratio: var(--ratio);
+  width: min(100% - var(--side, 0px), (100cqh - var(--used, 146px)) * var(--ratio));
+  align-self: center;
+  padding: clamp(6px, 1.2cqw, 12px);
+  border-radius: clamp(14px, 2.4cqw, 24px);
+  background: linear-gradient(#0a0c12e0, #06070cf0);
+  box-shadow:
+    inset 0 0 0 2px #ffffff1c,
+    inset 0 2px 0 #ffffff2e,
+    0 0 0 5px #0009,
+    0 26px 60px -12px #000c;
+}
+.reels::before {
+  content: '';
+  position: absolute;
+  inset: clamp(6px, 1.2cqw, 12px);
+  border-radius: clamp(8px, 1.6cqw, 15px);
+  background: repeating-linear-gradient(
+    90deg,
+    #ffffff09 0 calc(100% / var(--cols) - 1px),
+    #ffffff1f 0 calc(100% / var(--cols))
+  );
+  box-shadow:
+    inset 0 22px 30px -18px #000,
+    inset 0 -22px 30px -18px #000;
+}
+.window {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+/* the canvas sits behind everything in the stage; on a slot it draws over the cabinet */
+.stage.is-slot > .gl {
+  z-index: 3;
+}
+.plaque {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: min(100%, 340px);
+  max-width: 100%;
+  height: 46px;
+  padding: 0 20px;
+  border-radius: 12px;
+  background: #0a0c12e6;
+  box-shadow: inset 0 0 0 1px #ffffff1f;
+  color: var(--soft);
+  font-weight: 600;
+  white-space: nowrap;
+  z-index: 4;
+}
+.plaque b {
+  font-size: 20px;
+  font-weight: 780;
+  color: #fff;
+}
+.plaque small {
+  color: var(--mute);
+  font-size: 14px;
+}
+.depth {
+  position: absolute;
+  z-index: 4;
+  left: calc(100% + 12px);
+  top: 0;
+  bottom: 0;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  border-radius: 14px;
+  background: #0a0c12e0;
+}
+.depth li {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  border-radius: 9px;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--mute);
+  transition: 0.25s;
+}
+.depth .was {
+  color: #9fe8ff;
+}
+.depth .on {
+  background: #7ff0ff;
+  color: #03222c;
+  font-size: 17px;
+}
+.dial,
+.banner2 {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  z-index: 7;
+  width: max-content;
+  height: max-content;
+  max-width: calc(100% - 32px);
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 20px 30px;
+  border-radius: 20px;
+  text-align: center;
+  background: #0a0c12f2;
+  box-shadow:
+    inset 0 0 0 1px #ffffff2b,
+    0 30px 80px #000c;
+}
+.dial small {
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 600;
+}
+.dialw {
+  height: 84px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(#0000, #000 24%, #000 76%, #0000);
+  mask-image: linear-gradient(#0000, #000 24%, #000 76%, #0000);
+}
+.dialw span {
+  display: block;
+  height: 84px;
+  line-height: 84px;
+  font-size: 62px;
+  font-weight: 850;
+  font-stretch: 112%;
+  letter-spacing: -0.04em;
+}
+.dial.on {
+  background: var(--fg);
+  color: #0a0c12;
+}
+.dial.on small {
+  color: #454b59;
+}
+.banner2 b {
+  font-size: clamp(28px, 8cqw, 54px);
+  font-weight: 850;
+  font-stretch: 112%;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+.banner2 span {
+  color: var(--soft);
+  font-size: 16px;
+  max-width: 34ch;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dial,
+  .banner2 {
+    animation: pp 0.35s var(--ease);
+  }
+}
+.paybox {
+  margin-top: var(--sec);
+}
+.paybox h2 {
+  font-size: 20px;
+}
+.paytable {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+}
+.pay {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--s1);
+}
+.pay img {
+  width: 58px;
+  height: 58px;
+  object-fit: contain;
+}
+.pay > div {
+  flex: 1;
+  display: grid;
+}
+.pay span {
+  display: flex;
+  justify-content: space-between;
+  font-weight: 640;
+  font-size: 14.5px;
+}
+.pay small,
+.pay p {
+  color: var(--mute);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* ---- live tables ---- */
+.livegame .table {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+}
+.stage.live {
+  display: block;
+  min-height: 300px;
+  background: #0b0c10;
+}
+.studio {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #0b0c10;
+}
+.studio-pic,
+.studio-film {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 22%;
+}
+.studio::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#0b0c10b3, #0b0c1000 26%, #0b0c1000 58%, #0b0c10d9);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .studio.alive .studio-pic {
+    animation: drift 26s ease-in-out infinite alternate;
+  }
+  @keyframes drift {
+    from {
+      transform: scale(1.015);
+    }
+    to {
+      transform: scale(1.06) translate(-0.8%, -0.6%);
+    }
+  }
+}
+.cam {
+  position: absolute;
+  inset: 54px 12px 12px;
+}
+/* whichever camera isn't on screen waits in the corner */
+.stage.live > .gl,
+.stage.live > .bgi {
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 0.45s;
+}
+.stage.live > .bgi.none {
+  background: radial-gradient(#1b1f2a, #0b0c10 75%);
+}
+.stage.live[data-view='cam'] > :is(.gl, .bgi) {
+  opacity: 1;
+}
+.stage.live > .pin {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.stage.live[data-view='cam'] > .pin {
+  opacity: 1;
+  z-index: 3;
+}
+.stage.live[data-view='cam'] .studio {
+  inset: auto 12px 12px auto;
+  width: clamp(112px, 24cqw, 210px);
+  height: clamp(84px, 17cqw, 140px);
+  border-radius: 14px;
+  z-index: 3;
+  box-shadow: 0 0 0 2px #ffffff30;
+}
+.stage.live[data-view='cam'] :is(.host, .says) {
+  display: none;
+}
+.host {
+  position: absolute;
+  z-index: 2;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px 8px 12px;
+  border-radius: 12px;
+  background: #0b0c10d9;
+}
+.host span {
+  display: grid;
+  line-height: 1.25;
+}
+.host b {
+  font-weight: 680;
+}
+.host small {
+  color: var(--soft);
+  font-size: 13px;
+}
+.talk {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+}
+.talk i {
+  width: 4px;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--mute);
+}
+.talking .talk i {
+  background: var(--green);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .talking .talk i {
+    animation: talk 0.42s ease-in-out infinite alternate;
+  }
+  .talking .talk i:nth-child(2) {
+    animation-delay: -0.2s;
+  }
+  .talking .talk i:nth-child(3) {
+    animation-delay: -0.33s;
+  }
+  @keyframes talk {
+    to {
+      height: 20px;
+    }
+  }
+}
+.says {
+  position: absolute;
+  z-index: 2;
+  right: 16px;
+  bottom: 16px;
+  max-width: calc(100% - 210px);
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-weight: 600;
+  background: #0b0c10d9;
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.says.on {
+  opacity: 1;
+}
+.livebar {
+  position: absolute;
+  z-index: 4;
+  inset: 12px 86px auto 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.badge-live {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font-weight: 660;
+  font-size: 14px;
+  background: #0b0c10d9;
+}
+.badge-live i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--red);
+}
+.past {
+  display: flex;
+  gap: 4px;
+  padding-right: 26px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 26px), #0000);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 26px), #0000);
+}
+.past span,
+.outcome b {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 9px;
+  font-weight: 700;
+  font-size: 14px;
+  color: #fff;
+}
+.past .r,
+.outcome .r {
+  background: #c91a38;
+}
+.past .k,
+.outcome .k {
+  background: #232733;
+}
+.past .g,
+.outcome .g {
+  background: #0c7a4d;
+}
+.ring {
+  position: absolute;
+  z-index: 4;
+  right: 14px;
+  top: 12px;
+  width: 58px;
+  height: 58px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 21px;
+  background:
+    radial-gradient(#0b0c10 0 61%, #0000 63%),
+    conic-gradient(var(--ringc, #1fc98b) calc(var(--at, 0) * 360deg), #ffffff26 0);
+}
+.ring.soon {
+  --ringc: #ff5a4d;
+}
+.outcome {
+  position: absolute;
+  z-index: 4;
+  inset: auto 0 78px;
+  margin: auto;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 18px 8px 8px;
+  border-radius: 14px;
+  font-weight: 640;
+  background: #0b0c10eb;
+  opacity: 0;
+  translate: 0 10px;
+  transition: 0.3s var(--ease);
+  pointer-events: none;
+}
+.outcome.on {
+  opacity: 1;
+  translate: 0;
+}
+.outcome b {
+  min-width: 52px;
+  height: 46px;
+  font-size: 24px;
+}
+.outcome em {
+  font-style: normal;
+  color: var(--soft);
+}
+.outcome em.up {
+  color: #46e3ab;
+}
+.cloth {
+  padding: 14px;
+  background: #0d3a2b;
+  container-type: inline-size;
+}
+.cloth.baccarat {
+  background: #0c4d59;
+}
+.cloth .zones {
+  width: 100%;
+  max-width: none;
+}
+/* the cards sit above the dealer's corner, so nothing is covered */
+.stage.live.baccarat .cam {
+  bottom: calc(clamp(84px, 17cqw, 140px) + 14px);
+}
+.cloth.roulette {
+  display: grid;
+  gap: 4px;
+}
+.stk.set img {
+  filter: drop-shadow(0 0 0 #fff) drop-shadow(0 0 5px #fff);
+}
+.mybet {
+  color: var(--mute);
+  font-size: 14px;
+}
+.mybet b {
+  color: #fff;
+}
+.people {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  max-height: 210px;
+  overflow: auto;
+  font-size: 14px;
+}
+.people h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  letter-spacing: 0;
+  font-stretch: 100%;
+  font-weight: 640;
+}
+.people > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.people .up {
+  color: #46e3ab;
+}
+.promise {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 14px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: var(--s1);
+}
+.promise > div {
+  display: grid;
+  min-width: 0;
+}
+.promise small {
+  color: var(--mute);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.promise code {
+  font-size: 13px;
+}
+.track.lives {
+  grid-auto-columns: clamp(260px, 32vw, 420px);
+}
+.liveroom .flag {
+  color: #11141b;
+  font-size: 13px;
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  z-index: 2;
+}
+.liveroom .pic {
+  object-position: 50% 20%;
+}
+
+@media (max-width: 980px) {
+  .stage.is-slot {
+    height: clamp(400px, 60dvh, 620px);
+  }
+  .livegame .gbody {
+    display: flex;
+    flex-direction: column;
+  }
+  .livegame .table {
+    order: -1;
+    display: block;
+  }
+  .stage.live {
+    height: clamp(260px, 38dvh, 380px);
+  }
+}
+@media (max-width: 640px) {
+  .stage.is-slot {
+    height: clamp(360px, 54dvh, 520px);
+  }
+  /* six reels, five rows and a gauge need more height than the others */
+  .stage.is-slot:has(.abyss) {
+    height: clamp(420px, 62dvh, 540px);
+  }
+  .stage.is-slot .scene {
+    padding: 0 10px 12px;
+  }
+  /* on a phone the depth gauge runs along the top of the reels */
+  .slot.abyss .slotbox {
+    padding-top: 42px;
+  }
+  .reels {
+    --used: 134px;
+  }
+  .slot.abyss .reels {
+    --used: 164px;
+  }
+  .depth {
+    left: 0;
+    right: 0;
+    top: auto;
+    bottom: calc(100% + 8px);
+    grid-auto-flow: column;
+    padding: 4px;
+  }
+  .depth li {
+    width: auto;
+    height: 28px;
+    font-size: 14px;
+  }
+  .plaque {
+    font-size: 14px;
+    padding: 0 12px;
+    min-width: 100%;
+  }
+  .paytable {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .pay {
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .pay img {
+    width: 42px;
+    height: 42px;
+  }
+  .says {
+    max-width: calc(100% - 178px);
+    right: 10px;
+    bottom: 10px;
+    font-size: 14px;
+    padding: 8px 12px;
+  }
+  .host {
+    left: 10px;
+    bottom: 10px;
+  }
+  .outcome {
+    bottom: 70px;
+  }
+  .cloth {
+    padding: 8px;
+  }
+  .track.lives {
+    grid-auto-columns: 78vw;
+  }
+}
+@media (max-width: 360px) {
+  .paytable {
+    grid-template-columns: 1fr;
+  }
+}
+@media (min-width: 641px) {
+  .slot.abyss .reels {
+    --side: 124px;
+  }
+}
+@media (max-width: 980px) {
+  /* the button sits right under the cloth, where a thumb can reach it */
+  .livegame .panel .go {
+    order: -2;
+  }
+  .livegame .panel > .f:first-child {
+    order: -1;
+  }
+  .livegame .panel {
+    gap: 12px;
+  }
+}
+.split {
+  display: grid;
+  gap: var(--sec);
+}
+@media (min-width: 1180px) {
+  .split {
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+    gap: 28px;
+  }
+  .split .track {
+    display: grid;
+    grid-auto-flow: row;
+    gap: var(--gap);
+    overflow: visible;
+  }
+  .split .lives {
+    grid-template-columns: 1fr 1fr;
+  }
+  .split .trio3 {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .split .lives .room {
+    aspect-ratio: 1.3;
+  }
+  .split .trio3 .tile {
+    width: auto;
+    aspect-ratio: 3/4;
+  }
+}

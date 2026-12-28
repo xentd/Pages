@@ -711,8 +711,13 @@ export class Stage {
     } else this.draw();
     if (this.follow) this.pin();
   }
+  /** Stops drawing while another picture covers this one. Everything else carries on. */
+  hide(on) {
+    this.hidden = on;
+    if (!on) this.draw();
+  }
   draw() {
-    if (this.ok && !this.dead && this.w) R.render(this.scene, this.cam);
+    if (this.ok && !this.dead && !this.hidden && this.w) R.render(this.scene, this.cam);
   }
   kill() {
     if (this.dead) return;

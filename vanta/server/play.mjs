@@ -9,15 +9,16 @@ import { takeNonce, seedById, secretOf } from './fair.mjs';
 import { allowPlay, spend, visitFor } from './safer.mjs';
 import { tellBet } from './live.mjs';
 import { check, replay, publicView, RULES, RuleError } from '../js/core/games.js';
-import { tableById } from '../js/core/catalog.js';
+import { liveById, tableById } from '../js/core/catalog.js';
 import { coinById } from '../js/core/coins.js';
 import { rakeback, tasksWon, weekOf } from '../js/core/rewards.js';
 import { POLICY } from '../js/core/safer.js';
+import { SLOTS } from '../js/core/slots.js';
 
 export const policy = config.rules === 'uk' ? POLICY.live : POLICY.test;
 const settled = new EventEmitter().setMaxListeners(0);
 const byCode = (user, code) =>
-  q('SELECT * FROM rounds WHERE user=? AND code=?').get(user, String(code || '')) ||
+  q('SELECT * FROM rounds WHERE user=? AND code=? AND live IS NULL').get(user, String(code || '')) ||
   refuse(404, 'That round doesn’t exist');
 
 /** Turns a broken rule into a message for the player, and leaves real faults alone. */
@@ -71,8 +72,12 @@ export function walletOf(user) {
   };
 }
 /** Everything a page needs to draw a round. */
-function describe(row, r = rebuild(row)) {
+const HIDDEN = row => ({ over: false, staked: row.staked, view: {}, can: [] });
+export function describe(row, r) {
   const seed = seedById(row.seed);
+  // a bet waiting on a live table: the result exists, and nobody may see it until betting closes
+  const wait = row.live && row.state === 'open';
+  r ??= wait ? null : rebuild(row);
   return {
     code: row.code,
     game: row.game,
@@ -86,8 +91,9 @@ function describe(row, r = rebuild(row)) {
     hash: seed.hash,
     step: JSON.parse(row.moves).length,
     t: row.started,
-    ...publicView(r),
-    ...(r.over && { moves: JSON.parse(row.moves) }),
+    ...(wait ? HIDDEN(row) : publicView(r)),
+    ...(r?.over && { moves: JSON.parse(row.moves) }),
+    ...(row.live && !wait && { secret: secretOf(seed) }),
     ...(row.ends && row.state === 'open' && { elapsed: Date.now() - row.started }),
   };
 }
@@ -155,39 +161,52 @@ function announce(row, r) {
   });
 }
 
-export function start(u, b) {
+/** Places a bet. `live` is the round of a live table it belongs to, whose result comes later. */
+export function start(u, b, live = null) {
   limit('bets' + u.id, 24, 2000);
   if (typeof b.key !== 'string' || !/^[\w-]{8,40}$/.test(b.key)) refuse(400, 'Bad request');
   const again = q('SELECT * FROM rounds WHERE user=? AND key=?').get(u.id, b.key);
   if (again) return { round: describe(again), wallet: walletOf(u.id) }; // the same request sent twice is one bet
   const c = rules(() => check(b.game, b.params, b.bet));
-  const race = b.race === true;
-  const table = b.table ? tableById[b.table] : null;
-  if (b.table && (table?.game !== b.game || race)) refuse(400, 'That table doesn’t exist');
+  const race = b.race === true && !live;
+  const table = live ? liveById[live.tbl] : b.table ? tableById[b.table] : null;
+  if (!live && b.table && (table?.game !== b.game || race)) refuse(400, 'That table doesn’t exist');
   if (table && (c.stake < table.min * 100 || c.stake > table.max * 100))
     refuse(400, `Bets at this table are $${table.min} to $${table.max}`);
+  if (policy.slotStake && Object.hasOwn(SLOTS, b.game) && c.stake > policy.slotStake)
+    refuse(400, `Slots are limited to ${policy.slotStake / 100} a spin`);
   if (c.params.pace > 1 && !policy.fast) refuse(400, 'Faster play is switched off');
   const asset = race ? 'RACE' : coinById[String(b.coin).toLowerCase()]?.sym || refuse(400, 'Choose a coin');
   let row, r;
   atomic(() => {
     allowPlay(u, race ? 0 : c.stake);
-    if (
-      q("SELECT 1 FROM rounds WHERE user=? AND game=? AND book=? AND state='open'").get(
+    if (live) stillOpen(live, u.id);
+    else if (
+      q("SELECT 1 FROM rounds WHERE user=? AND game=? AND book=? AND state='open' AND live IS NULL").get(
         u.id,
         b.game,
         race ? 'race' : 'test',
       )
     )
       refuse(409, 'You have a round open in this game', { open: true });
-    if (q("SELECT COUNT(*) n FROM rounds WHERE user=? AND state='open'").get(u.id).n >= policy.together)
+    if (
+      q("SELECT COUNT(DISTINCT COALESCE(-live,id)) n FROM rounds WHERE user=? AND state='open' AND live IS NOT ?").get(
+        u.id,
+        live?.id ?? null,
+      ).n >= policy.together
+    )
       refuse(400, 'Finish your open game first');
-    if (policy.cycle && q('SELECT 1 FROM rounds WHERE user=? AND started>?').get(u.id, Date.now() - policy.cycle))
+    if (
+      !live &&
+      policy.cycle &&
+      q('SELECT 1 FROM rounds WHERE user=? AND started>?').get(u.id, Date.now() - policy.cycle)
+    )
       refuse(429, `Rounds are at least ${policy.cycle / 1000} seconds apart`, { cycle: true });
     if (race) enterRace(u.id);
-    const seed = takeNonce(u.id);
+    const seed = live ? { ...seedById(live.seed), nonce: live.no } : takeNonce(u.id);
     const code = newCode(12);
     q(
-      'INSERT INTO rounds(code,key,user,visit,game,tbl,book,asset,season,seed,client,nonce,params,bet,staked,started) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO rounds(code,key,user,visit,game,tbl,book,asset,season,seed,client,nonce,params,bet,staked,started,live) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
     ).run(
       code,
       b.key,
@@ -205,10 +224,12 @@ export function start(u, b) {
       c.stake,
       c.stake,
       Date.now(),
+      live?.id ?? null,
     );
     row = q('SELECT * FROM rounds WHERE code=?').get(code);
     raise(row, c.stake, code);
     if (!race) spend(u.id, { stake: c.stake });
+    if (live) return;
     r = rebuild(row);
     if (r.over) finish(row, r);
     else if (r.endsAt) {
@@ -217,9 +238,32 @@ export function start(u, b) {
     }
     row = q('SELECT * FROM rounds WHERE id=?').get(row.id);
   });
-  if (r.over) announce(row, r);
+  if (r?.over) announce(row, r);
   return { round: describe(row, r), wallet: walletOf(u.id) };
 }
+
+/** The most separate bets one player can add to a live round. */
+const LIVE_BETS = 12;
+function stillOpen(live, user) {
+  const now = q('SELECT state,closes FROM live WHERE id=?').get(live.id);
+  if (now.state !== 'bet' || now.closes <= Date.now()) refuse(409, 'Bets are closed for this round', { late: true });
+  if (q('SELECT COUNT(*) n FROM rounds WHERE live=? AND user=?').get(live.id, user).n >= LIVE_BETS)
+    refuse(400, 'That’s the most bets you can add to one round');
+}
+/** Pays out every bet on a live round, all in the caller's one step. Returns what to announce once that's saved. */
+export function settleLive(live) {
+  const done = [];
+  for (const row of q("SELECT * FROM rounds WHERE live=? AND state='open'").all(live.id)) {
+    const r = rebuild(row);
+    finish(row, r);
+    done.push([row, r]);
+  }
+  return () => done.forEach(([row, r]) => announce(row, r));
+}
+export const liveBets = (live, user) =>
+  q('SELECT * FROM rounds WHERE live=? AND user=? ORDER BY id')
+    .all(live, user)
+    .map(r => describe(r));
 
 /** Plays one move. `step` is how many moves the page has seen, so a repeat or a late tap changes nothing. */
 function play(row, step, move) {
@@ -284,7 +328,7 @@ export function sweep() {
 }
 
 export const openRounds = user =>
-  q("SELECT * FROM rounds WHERE user=? AND state='open' ORDER BY id")
+  q("SELECT * FROM rounds WHERE user=? AND state='open' AND live IS NULL ORDER BY id")
     .all(user)
     .map(r => describe(r));
 const line = r => ({
@@ -304,11 +348,12 @@ const line = r => ({
   params: JSON.parse(r.params),
   moves: JSON.parse(r.moves),
   sealed: r.revealed !== 'revealed',
+  ...(r.live && { seed: secretOf(r) }),
 });
 export function history(user, { before, game, only }) {
   const id = Math.max(0, Number(before) || 0) || Number.MAX_SAFE_INTEGER;
   const rows = q(
-    `SELECT r.*, s.hash, s.state revealed FROM rounds r JOIN seeds s ON s.id=r.seed WHERE r.user=? AND r.state='done' AND r.id<? AND (?='' OR r.game=?) AND (?='' OR (?='wins' AND r.pay>r.staked) OR (?='race' AND r.book='race')) ORDER BY r.id DESC LIMIT 40`,
+    `SELECT r.*, s.hash, s.secret, s.state revealed FROM rounds r JOIN seeds s ON s.id=r.seed WHERE r.user=? AND r.state='done' AND r.id<? AND (?='' OR r.game=?) AND (?='' OR (?='wins' AND r.pay>r.staked) OR (?='race' AND r.book='race')) ORDER BY r.id DESC LIMIT 40`,
   ).all(user, id, game || '', game || '', only || '', only || '', only || '');
   return { list: rows.map(line), more: rows.length === 40 ? rows.at(-1).id : null };
 }

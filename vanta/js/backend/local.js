@@ -4,7 +4,7 @@ import { ApiError } from './error.js';
 import { randomSeed, sha256hex } from '../core/engine.js';
 import { check, publicView, replay, RuleError, RULES } from '../core/games.js';
 import { COINS, coinById } from '../core/coins.js';
-import { tableById } from '../core/catalog.js';
+import { TOKEN_BET, liveById, tableById } from '../core/catalog.js';
 import { DAY, RAKE_UNIT, rakeback, rankFor, rankPrize, tasksFor, tasksWon, weekOf } from '../core/rewards.js';
 import {
   BREAKS,
@@ -33,6 +33,7 @@ const fresh = () => ({
   seed: { server: randomSeed(), client: word(), nonce: 0, next: randomSeed() },
   old: [],
   open: [],
+  live: [],
   bets: [],
   lines: [],
   id: 0,
@@ -192,7 +193,7 @@ const rebuild = r =>
     game: r.game,
     params: r.params,
     stake: r.bet,
-    server: s.seed.server,
+    server: r.seed || s.seed.server,
     client: r.client,
     nonce: r.nonce,
     moves: r.moves,
@@ -213,7 +214,10 @@ const describe = (r, g) => ({
   ...publicView(g),
   ...(g.over && { moves: r.moves }),
   ...(r.ends && !g.over && { elapsed: now() - r.t }),
+  ...(r.seed && g.over && { secret: r.seed }),
 });
+/** What a bet on a live table looks like until betting closes. */
+const SECRET = { over: false, staked: 0, view: () => ({}), moves: () => [] };
 const answers = new Map(); // finished rounds, for a request that arrives twice
 function settle(r, g) {
   s.open = s.open.filter(x => x.code !== r.code);
@@ -251,18 +255,19 @@ function settle(r, g) {
     note: g.note,
     params: r.params,
     moves: r.moves,
+    ...(r.seed && { seed: r.seed }),
   });
   s.bets.length = Math.min(s.bets.length, 500);
   const d = describe(r, g);
   answers.set(r.code, d);
   return d;
 }
-function play(b) {
+function play(b, live = null) {
   const c = check(b.game, b.params, b.bet);
-  const table = b.table ? tableById[b.table] : null;
+  const table = live ? liveById[live.id] : b.table ? tableById[b.table] : null;
   if (table && (c.stake < table.min * 100 || c.stake > table.max * 100))
     refuse(`Bets at this table are $${table.min} to $${table.max}`);
-  if (s.open.some(r => r.game === b.game)) refuse('You have a round open in this game', { open: true });
+  if (!live && s.open.some(r => r.game === b.game)) refuse('You have a round open in this game', { open: true });
   const coin = coinOf(b.coin);
   allowPlay(c.stake);
   const code = randomSeed().slice(0, 12).toUpperCase();
@@ -276,11 +281,15 @@ function play(b) {
     bet: c.stake,
     params: c.params,
     moves: [],
-    nonce: ++s.seed.nonce,
-    client: s.seed.client,
-    hash: sha256hex(s.seed.server),
+    ...(live
+      ? { nonce: live.no, client: live.id, hash: live.hash, seed: live.seed }
+      : { nonce: ++s.seed.nonce, client: s.seed.client, hash: sha256hex(s.seed.server) }),
     t: now(),
   };
+  if (live) {
+    s.live.push(r);
+    return describe(r, { ...SECRET, staked: r.bet });
+  }
   const g = rebuild(r);
   if (g.over) return settle(r, g);
   if (g.endsAt) r.ends = r.t + g.endsAt;
@@ -330,6 +339,63 @@ for (const r of [...s.open]) {
   }
 }
 
+// ---- live tables: the same rounds as a server's, played for one ----
+for (const r of s.live) settle(r, rebuild(r)); // left behind when the page closed
+s.live = [];
+const tables = {};
+function turn(id) {
+  const def = liveById[id] || refuse('That table doesn’t exist');
+  let t = tables[id];
+  if (!t || (t.phase === 'play' && t.ends <= now())) {
+    const seed = randomSeed();
+    const from = now();
+    t = tables[id] = {
+      id,
+      no: (t?.no || Math.floor(from / 1000) % 100000) + 1,
+      seed,
+      hash: sha256hex(seed),
+      phase: 'bet',
+      closes: from + def.bet,
+      ends: from + def.bet + def.play,
+      past: t?.past || [],
+      mine: [],
+    };
+  }
+  if (t.phase === 'bet' && t.closes <= now()) {
+    const r = { game: def.game, params: TOKEN_BET[def.game], bet: 1, moves: [], seed: t.seed, client: id, nonce: t.no };
+    t.out = rebuild(r).view();
+    t.phase = 'play';
+    t.past = [{ no: t.no, out: t.out }, ...t.past].slice(0, 24);
+    const bets = s.live.filter(x => x.table === id);
+    s.live = s.live.filter(x => x.table !== id);
+    t.mine = bets.map(x => settle(x, rebuild(x)));
+    save();
+    if (t.ends <= now()) return turn(id);
+  }
+  return t;
+}
+function table({ id }) {
+  const t = turn(id);
+  const over = t.phase === 'play';
+  return {
+    id,
+    no: t.no,
+    phase: t.phase,
+    left: (over ? t.ends : t.closes) - now(),
+    hash: t.hash,
+    past: t.past,
+    ...(over && { out: t.out, secret: t.seed }),
+    mine: over ? t.mine : s.live.filter(x => x.table === id).map(r => describe(r, { ...SECRET, staked: r.bet })),
+    wallet: wallet(),
+  };
+}
+function tableBet(b) {
+  const t = turn(b.id);
+  if (t.no !== b.no || t.phase !== 'bet') refuse('Bets are closed for this round', { late: true });
+  if (s.live.filter(x => x.table === b.id).length >= 12) refuse('That’s the most bets you can add to one round');
+  return play({ ...b, game: liveById[b.id].game }, t);
+}
+
 // ---- the calls ----
 const page = (list, before, max) => {
   const l = list.filter(x => !before || (x.i || x.id) < +before).slice(0, max);
@@ -353,10 +419,11 @@ const GET = {
     page(
       s.bets
         .filter(b => (!x.game || b.g === x.game) && (x.only !== 'wins' || b.p > b.b))
-        .map(b => ({ ...b, sealed: !s.old.some(o => o.hash === b.h) })),
+        .map(b => ({ ...b, sealed: !b.seed && !s.old.some(o => o.hash === b.h) })),
       x.before,
       40,
     ),
+  table,
   overview: () => {
     const days = {};
     for (const [h, v] of Object.entries(s.hours)) {
@@ -384,6 +451,7 @@ const GET = {
 };
 const POST = {
   play: b => ({ round: play(b), wallet: wallet() }),
+  'table/bet': b => ({ round: tableBet(b), wallet: wallet() }),
   move: b => {
     const round = step(b);
     if (round.over) waiting.get(b.code)?.();
@@ -428,7 +496,9 @@ const POST = {
     } else if (what === 'refill') {
       amount = Math.max(
         0,
-        1000000 - Object.values(s.cash).reduce((a, b) => a + b, 0) - s.open.reduce((a, r) => a + r.bet, 0),
+        1000000 -
+          Object.values(s.cash).reduce((a, b) => a + b, 0) -
+          [...s.open, ...s.live].reduce((a, r) => a + r.bet, 0),
       );
       if (!amount) refuse('Your demo wallet is already full');
     }
