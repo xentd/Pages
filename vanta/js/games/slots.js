@@ -569,7 +569,7 @@ const make = (id, name, look, how) => ({
   id,
   name,
   slot: true,
-  fresh: true,
+  fresh: ['wyrm', 'fox', 'rush'].includes(id),
   edge: look.edge,
   rtp: look.rtp,
   glow: look.glow,

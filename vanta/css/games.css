@@ -260,6 +260,13 @@
 .stage > .bgi.none {
   background: var(--ink);
 }
+/* the edges fall away, so numbers over a bright scene stay easy to read */
+.stage:not(.is-slot) > .bgi:not(.none)::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#0a0c12a6, #0a0c1200 42%, #0a0c1200 62%, #0a0c12b3), #0a0c1229;
+}
 .gl {
   position: absolute;
   inset: 0;
@@ -417,16 +424,6 @@
 }
 .pad:disabled {
   cursor: default;
-}
-.nogl {
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  height: max-content;
-  max-width: 320px;
-  text-align: center;
-  font-weight: 540;
-  z-index: 5;
 }
 .sr {
   position: absolute;
@@ -653,7 +650,8 @@
   padding: 9px 15px;
   min-width: 0;
   border-radius: 12px;
-  background: #0d0f14b8;
+  background: #12151de8;
+  box-shadow: inset 0 0 0 1px #ffffff14;
 }
 .trio small {
   display: block;
@@ -856,8 +854,10 @@
   text-align: center;
   padding: 8px 2px 7px;
   border-radius: 10px;
-  background: #0d0f14b8;
-  box-shadow: inset 0 -3px 0 var(--c, #0000);
+  background: #12151de8;
+  box-shadow:
+    inset 0 -3px 0 var(--c, #0000),
+    inset 0 0 0 1px #ffffff14;
 }
 .pays b {
   display: block;
@@ -1166,7 +1166,7 @@
   border-radius: 8px;
   font-weight: 720;
   font-size: 15px;
-  background: #0d0f14b8;
+  background: #12151de8;
   transition: background 0.14s;
 }
 .cl:hover:not(:disabled) {
@@ -1571,6 +1571,26 @@
     display: none;
   }
   .stage > .bgi {
-    background-position: 14% 50%;
+    background-position: 50% 50%;
+  }
+}
+
+/* the climb's prices sit on their own plate, clear of the scenery */
+.floor {
+  padding: 2px 8px;
+  border-radius: 7px;
+  background: #0b0d12cc;
+}
+
+@media (max-width: 420px) {
+  /* no room for a chip beside the name, so it sits on the corner */
+  .cl[style*='span'] .stk {
+    top: 0;
+    right: -4px;
+    width: 23px;
+    translate: 0 -30%;
+  }
+  .cl[style*='span']:has(.stk) > span:first-child {
+    translate: -7px 5px;
   }
 }

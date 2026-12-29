@@ -10,7 +10,6 @@ export default {
   edge: '1.00%',
   rtp: '99%',
   glow: '#e6b04a',
-  fresh: true,
   size: 'two',
   how: [
     'Call the side the coin will land on: Vanta or Crown.',

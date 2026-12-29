@@ -7,7 +7,6 @@ export default {
   edge: '1.00% to 1.75%',
   rtp: '99%',
   glow: '#ff2b57',
-  fresh: true,
   size: 'two',
   how: [
     'Send the bot through one laser gate at a time towards the vault.',

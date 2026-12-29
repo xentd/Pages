@@ -39,7 +39,7 @@ const ground = (S, y = 0, a = 0.5) => {
   return m;
 };
 /** A plain plinth in the room's colour, with one inlaid line that shows how the round went. */
-function plinth(r, y, c, body = '#1a1918') {
+function plinth(r, y, c, body = '#12151d') {
   const ring = lamp(c),
     g = group(
       mesh(
@@ -55,6 +55,8 @@ function plinth(r, y, c, body = '#1a1918') {
         ),
         mat(body, { roughness: 0.5 }),
       ),
+      mesh(new T.TorusGeometry(r - 0.02, 0.035, 12, 120), gold(), { rot: [Math.PI / 2, 0, 0], at: [0, -0.05, 0] }),
+      mesh(new T.TorusGeometry(r - 0.005, 0.03, 12, 120), gold(), { rot: [Math.PI / 2, 0, 0], at: [0, -0.42, 0] }),
       mesh(new T.RingGeometry(r * 0.84, r * 0.865, 96), ring, {
         rot: [-Math.PI / 2, 0, 0],
         at: [0, 0.004, 0],
@@ -69,7 +71,7 @@ function plinth(r, y, c, body = '#1a1918') {
 // ---------------------------------------------------------------- Dice
 export function dice(S, sfx) {
   ground(S, 0, 0.42);
-  const pad = S.add(plinth(1.75, 0, '#ffffff', '#2456e6')),
+  const pad = S.add(plinth(1.75, 0, '#ffffff', '#0d1a42')),
     d = S.add(M.die('#f8f8fb', '#2456e6')),
     Z = 1.18,
     rest = Z / 2 + 0.005,
@@ -152,7 +154,7 @@ export function dice(S, sfx) {
 // ---------------------------------------------------------------- Coinflip
 export function coinflip(S, sfx) {
   ground(S, -1.72, 0.4);
-  const base = S.add(plinth(1.15, -1.62, '#ffffff', '#4b52d6')),
+  const base = S.add(plinth(1.15, -1.62, '#ffffff', '#141833')),
     c = S.add(M.coin()),
     halo = S.add(glow('#e6b04a', 7, 0.28));
   halo.position.z = -1.6;
@@ -240,7 +242,7 @@ export function coinflip(S, sfx) {
 
 // ---------------------------------------------------------------- Tiles: Mines, Tower and Keno
 export function tiles(S, o) {
-  const { cols, rows, w = 1, h = 1, gap = 0.13, face = '#5a4bd8', open = '#160b18', trim = '#ff4a62' } = o,
+  const { cols, rows, w = 1, h = 1, gap = 0.13, face = '#5a4bd8', open = '#160b18' } = o,
     D = 0.34,
     W = cols * w + (cols - 1) * gap,
     H = rows * h + (rows - 1) * gap,
@@ -248,26 +250,41 @@ export function tiles(S, o) {
     X = i => -W / 2 + w / 2 + i * (w + gap),
     Y = j => -H / 2 + h / 2 + j * (h + gap),
     root = S.add(new T.Group());
-  const mark = tex(256, 256, g => {
-    g.fillStyle = '#fff';
-    g.fillRect(0, 0, 256, 256);
-    if (o.mark === false) return;
-    g.fillStyle = '#0000002b';
-    g.beginPath();
-    const k = h < w ? 256 * 0.34 : 118,
-      kx = h < w ? (k * h) / w : k;
-    V_MARK.forEach(([x, y]) => g.lineTo(128 + x * kx, 128 - y * k));
-    g.fill();
-  });
+  /** A tile's face: polished stone, lighter in the middle, with a thin gold inlay and the mark. */
+  const stone = (colour, ink = '#f2d49a') =>
+    tex(256, 256, g => {
+      const c = new T.Color(colour);
+      const css = v => '#' + c.clone().multiplyScalar(v).getHexString();
+      const light = g.createRadialGradient(110, 84, 10, 128, 128, 190);
+      light.addColorStop(0, css(1.5));
+      light.addColorStop(0.55, css(1));
+      light.addColorStop(1, css(0.6));
+      g.fillStyle = light;
+      g.fillRect(0, 0, 256, 256);
+      const rx = 22 * (h < w ? h / w : 1);
+      g.strokeStyle = ink + '8c';
+      g.lineWidth = 4;
+      g.beginPath();
+      g.roundRect(rx, 22, 256 - rx * 2, 212, [18]);
+      g.stroke();
+      if (o.mark === false) return;
+      g.fillStyle = ink + 'd9';
+      g.beginPath();
+      const k = h < w ? 256 * 0.34 : 92,
+        kx = h < w ? (k * h) / w : k;
+      V_MARK.forEach(([x, y]) => g.lineTo(128 + x * kx, 128 - y * k));
+      g.fill();
+    });
+  const cut = stone(face);
   const m = {
-    idle: mat(face, { map: mark, roughness: 0.2, clearcoat: 1, emissive: face, emissiveIntensity: 0.1 }),
-    off: mat(new T.Color(face).multiplyScalar(0.5), { map: mark, roughness: 0.3 }),
-    live: mat(o.live || '#1fd694', {
-      map: mark,
+    idle: mat('#fff', { map: cut, roughness: 0.24, clearcoat: 0.5 }),
+    off: mat('#7d7d86', { map: cut, roughness: 0.34 }),
+    live: mat('#fff', {
+      map: stone(o.live || '#17b57c', '#eafff5'),
       roughness: 0.16,
       clearcoat: 1,
       emissive: o.live || '#1fd694',
-      emissiveIntensity: 0.35,
+      emissiveIntensity: 0.22,
     }),
     open: mat(open, { roughness: 0.3, metalness: 0.3 }),
     gem: mat('#0a5a40', { roughness: 0.22, emissive: '#2fe0b0', emissiveIntensity: 0.16 }),
@@ -281,7 +298,7 @@ export function tiles(S, o) {
       mat(o.base || '#1a0f20', { roughness: 0.16, metalness: 0.4, clearcoat: 1 }),
       { at: [0, 0, -0.42] },
     ),
-    edgeM = neon(trim, 1.5),
+    edgeM = gold({ color: '#d9ae62', roughness: 0.3 }),
     edge = mesh(
       slab(rrect(W + 0.56, H + 0.56, 0.29), 0.05, 0.01, 1, [
         rrect(W + 0.46, H + 0.46, 0.25)
@@ -496,10 +513,15 @@ export function plinko(S, sfx) {
           [-b, low],
         ].map(p => new T.Vector2(...p)),
       );
-    board = group(mesh(slab(back, 0.3, 0.1, 4), mat('#7d2350', { roughness: 0.5 }), { at: [0, 0, -0.5], cast: false }));
+    board = group(
+      mesh(slab(back, 0.3, 0.1, 4), mat('#34102a', { roughness: 0.7, clearcoat: 0 }), {
+        at: [0, 0, -0.5],
+        cast: false,
+      }),
+    );
     const line = (x0, y0, x1, y1) => {
       const L = Math.hypot(x1 - x0, y1 - y0),
-        m = mesh(new T.CylinderGeometry(0.045, 0.045, L, 10), neon('#ff9cc6'), {
+        m = mesh(new T.CylinderGeometry(0.045, 0.045, L, 10), gold({ roughness: 0.28 }), {
           cast: false,
           at: [(x0 + x1) / 2, (y0 + y1) / 2, -0.28],
           rot: [0, 0, Math.atan2(y1 - y0, x1 - x0) - Math.PI / 2],
@@ -705,7 +727,7 @@ export function wheel(S, sfx) {
           0.05,
           4,
         ),
-        mat('#fff', { roughness: 0.1, clearcoat: 1 }),
+        gold({ roughness: 0.2 }),
       ),
       mesh(
         new T.SphereGeometry(0.13, 24, 16),
@@ -1570,19 +1592,25 @@ export function table(S, sfx, o = {}) {
           im.data[i + 3] = 255;
         }
         g.putImageData(im, 0, 0);
-        g.fillStyle = '#ffffff0a';
-        for (let y = 0; y < 4; y++)
-          for (let x = 0; x < 4; x++) {
-            const X = x * 256 + (y % 2 ? 128 : 0) + 64,
-              Y = y * 256 + 128;
-            for (const k of [0, 1024]) {
-              g.beginPath();
-              V_MARK.forEach(([a, b]) => g.lineTo(X - k + a * 70, Y - b * 70));
-              g.fill();
-              g.beginPath();
-              V_MARK.forEach(([a, b]) => g.lineTo(X + k + a * 70, Y - b * 70));
-              if (k) g.fill();
-            }
+        // woven into the cloth: a fine diamond trellis with the mark in every other diamond
+        const step = W / 4;
+        g.lineWidth = 2;
+        g.strokeStyle = '#fff0c414';
+        g.beginPath();
+        for (let k = -4; k <= 8; k++) {
+          g.moveTo(k * step, 0);
+          g.lineTo(k * step + W / 2, W);
+          g.moveTo(k * step, 0);
+          g.lineTo(k * step - W / 2, W);
+        }
+        g.stroke();
+        for (let y = 0; y <= 4; y++)
+          for (let x = 0; x <= 4; x++) {
+            const at = [x * step + (y % 2 ? step / 2 : 0), y * step + step / 2];
+            g.fillStyle = '#fff0c412';
+            g.beginPath();
+            V_MARK.forEach(([a, b]) => g.lineTo(at[0] + a * 30, at[1] - b * 30));
+            g.fill();
           }
       },
       { repeat: [9, 9] },
@@ -1598,7 +1626,7 @@ export function table(S, sfx, o = {}) {
         vertexShader:
           'varying vec2 v;void main(){v=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
         fragmentShader:
-          'varying vec2 v;void main(){float b=abs(v.x+.44*v.y-.02);gl_FragColor=vec4(0.,0.,0.,.1+.34*smoothstep(.150,.156,b)+.3*smoothstep(.3,1.,length(v)));}',
+          'varying vec2 v;void main(){float d=length(v*vec2(1.,1.12)-vec2(0.,.02));float w=1.-smoothstep(0.,.34,d);gl_FragColor=vec4(vec3(1.,.88,.62)*w,.10*w+.78*smoothstep(.10,.62,d));}',
       }),
       { rot: [-Math.PI / 2, 0, 0], at: [0, 0.004, 0], cast: false, receive: false },
     ),
@@ -1690,6 +1718,31 @@ export function table(S, sfx, o = {}) {
     const box = S.add(M.shoe());
     box.position.set(o.shoe[0], 0, o.shoe[2] - 0.5);
     box.rotation.y = -0.42;
+  }
+  if (o.ring) {
+    // printed gold rings, with the house's lettering between them
+    const { cz, r, text, size = 0.24 } = o.ring;
+    for (const [d, w, a] of [
+      [0.36, 0.03, 0.75],
+      [0.29, 0.01, 0.5],
+      [-0.29, 0.01, 0.5],
+      [-0.36, 0.03, 0.75],
+    ]) {
+      const m = mesh(
+        new T.RingGeometry(r + d, r + d + w, 200, 1, Math.PI, Math.PI),
+        new T.MeshBasicMaterial({ color: '#e9c98a', transparent: true, opacity: a }),
+        { rot: [-Math.PI / 2, 0, 0], at: [0, 0.007, cz], cast: false, receive: false },
+      );
+      m.renderOrder = 2;
+      S.add(m);
+    }
+    o.rail = { cz };
+    if (text) arc(text, r, size, '#f3dcae');
+    delete o.rail;
+  }
+  if (o.tray) {
+    const t = S.add(M.tray());
+    t.position.set(0, 0, o.tray);
   }
   const shoe = V3(...(o.shoe || [3.6, 0.5, -2.6])),
     live = new Set();

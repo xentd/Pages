@@ -21,15 +21,19 @@ export default {
     let face = null;
     let past = [];
     const S = c.view({ shadow: 6 });
-    const T = c.V.scenes.table(S, sfx, { felt: '#8a2a7a', shoe: [3.4, 0.5, -0.6] });
+    const T = c.V.scenes.table(S, sfx, {
+      felt: '#8a2a7a',
+      shoe: [3.4, 0.5, -0.6],
+      ring: { cz: -6.6, r: 4.3, text: 'HIGHER OR LOWER' },
+    });
     const { models: M } = c.V;
     const live = h('p.sr', { 'aria-live': 'polite' });
     const [trio, set] = figures('Payout now', 'Right so far', 'You would get');
     c.scene.append(h('div.lay', S.el, trio, live));
     S.frame(
       [
-        [-2.2, 0, -1.72],
-        [2.2, 0, -1.72],
+        [-2.2, 0, -2.45],
+        [2.2, 0, -2.45],
         [-2.2, 0, 2.22],
         [2.2, 0, 2.22],
       ],
