@@ -25,7 +25,7 @@ The same files also work as a plain website, which is how GitHub Pages shows it.
 | | |
 | --- | --- |
 | **Slots** | Wyrmhold (up to 117,649 ways), Fox Storm (clusters on a board that heats up), Iron Rush (hold and collect), Midnight Vault, Abyss and Ember Sevens. Five sell their feature, with its return shown before you buy |
-| **Live tables** | Roulette and baccarat in shared rounds against the clock, called by virtual dealers on film |
+| **Live tables** | Roulette and baccarat in shared rounds against the clock, each at two speeds, called by four virtual dealers on film. The lobby shows every table's clock and last results |
 | **Games** | Heist, Dice, Mines, Crash, Plinko, Tower, Blackjack, Wheel, Limbo, Roulette, Coinflip, Keno, Poker, HiLo and Baccarat, plus six tables with their own limits |
 | **Wallet** | Eight coins on their usual networks, addresses with QR codes, counted confirmations, withdrawals, swaps, a vault and a downloadable statement. All test money |
 | **Account** | Results, every transaction, every bet, sessions, devices, two-step sign-in |
@@ -43,7 +43,7 @@ The same files also work as a plain website, which is how GitHub Pages shows it.
 | `js/api.js`, `js/backend/` | How pages reach the server, and the stand-in used without one |
 | `js/store.js` | What the pages know about the player |
 | `js/games/`, `js/game.js` | One file per game, and the page they share |
-| `js/table.js`, `js/dealers.js`, `server/tables.mjs` | The live tables, their dealers, and the clock that runs them |
+| `js/table.js`, `js/livecards.js`, `js/dealers.js`, `server/tables.mjs` | The live tables and their cards, their dealers, and the clock that runs them |
 | `js/3d/` | The 3D engine, models and scenes |
 | `js/account.js`, `js/wallet.js`, `js/safer.js`, `js/admin.js` | Dashboard, wallet, safer play and console |
 | `js/lab.js` | The Test lab: 17 checks that run on the device in your hand |
@@ -61,6 +61,6 @@ npm test
 
 [`docs/TESTING.md`](docs/TESTING.md) lists what is tested, what isn't, and what only an outside test house can settle.
 
-The dealers, slot symbols and slot scenes were drawn with [Z-Image Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo), and the dealers' voices with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M). Both are Apache 2.0. Their films were made from those pictures and voices with [JoyVASA](https://github.com/jdh-algo/JoyVASA) and [LivePortrait](https://github.com/KwaiVGI/LivePortrait), both MIT. The dealers aren't real people, and every table that shows one says so.
+The dealers, slot symbols and the scenes behind the games were drawn with [Z-Image Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo), and the dealers' voices with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M). Both are Apache 2.0. Their films were made from those pictures and voices with [JoyVASA](https://github.com/jdh-algo/JoyVASA) and [LivePortrait](https://github.com/KwaiVGI/LivePortrait), both MIT. The dealers aren't real people, and every table that shows one says so.
 
 Fonts and libraries: [Archivo](https://github.com/Omnibus-Type/Archivo) (SIL Open Font License) and [three.js](https://threejs.org) r188, trimmed to what Vanta uses (MIT).

@@ -27,6 +27,8 @@ A live table runs one round at a time for everyone sitting there. When a round o
 
 The server's clock decides what was in time. A bet names the round it's for, so a late one is refused and never slips into the next. If the server stops part way through, the round is settled from the same seed when it starts again. Tables only run while somebody is watching.
 
+The lobby asks for every table at once (`GET tables`) while its cards are on screen. That keeps the rounds turning, doesn't count anyone as sitting down, and never holds a result before betting closes.
+
 The dealers are virtual and only announce what the server decided. Each line has a short film in `vid/`, which starts and ends on the same pose so any two can follow each other. The page fetches the result's film once betting has closed and the result is public.
 
 ## Slots
