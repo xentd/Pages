@@ -5,6 +5,7 @@
    Money is whole cents. Payouts are always rounded down, so tiny bets can't be rounded into a profit. */
 import * as E from './engine.js';
 import * as M from './more.js';
+import * as V from './racing.js';
 import { Round as BlackjackRound } from './blackjack.js';
 import { SLOTS, spin } from './slots.js';
 
@@ -81,6 +82,22 @@ const layout = (allowed, most) => params => {
     stake += amount;
   }
   return { params: { bets: Object.fromEntries(spots) }, stake };
+};
+
+/** A betting slip on one matchday or race. */
+const slip = (key, most, valid) => p => {
+  if (!whole(p?.[key], 1, most)) refuse('That event isn’t open');
+  const { params, stake } = layout(valid, 20)(p);
+  return { params: { [key]: p[key], ...params }, stake };
+};
+/** Pays every winning bet on a slip at its own price. */
+const settle = (bets, price, wins) => {
+  const won = Object.keys(bets).filter(wins);
+  return { won, pay: won.reduce((a, b) => a + payout(bets[b], price(b)), 0) };
+};
+const tally = (won, bets) => {
+  const n = Object.keys(bets).length;
+  return n === 1 ? (won.length ? 'bet won' : 'bet lost') : `${won.length} of ${n} bets won`;
 };
 
 const FREE = { abyss: 'drops', rush: '' };
@@ -463,6 +480,19 @@ export const RULES = {
           events,
         }),
       };
+    }),
+  },
+
+  race: {
+    layout: slip('race', V.RACES, V.isRaceBet),
+    begin: instant((p, stake, rnd) => {
+      const order = V.playRace(p.race, rnd);
+      const { won, pay } = settle(
+        p.bets,
+        b => V.racePrice(p.race, b),
+        b => V.raceWins(b, order),
+      );
+      return { pay, note: `${V.CARS[order[0]].name} won, ${tally(won, p.bets)}`, out: { order, won } };
     }),
   },
 

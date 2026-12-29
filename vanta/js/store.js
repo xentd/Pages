@@ -194,6 +194,19 @@ export const store = {
     apply(x.wallet);
     return t;
   },
+  /** A football league's matches, prices and scores. */
+  football: league => api.get('football?league=' + league),
+  slips: before => api.get('slips' + (before ? '?before=' + before : '')),
+  /** `bets` is [{ legs: [{ m, k, p }], stake in dollars }]. The same key makes a repeat harmless. */
+  async slip(bets, key) {
+    const x = await api.post('slip', {
+      bets: bets.map(b => ({ ...b, stake: toCents(b.stake) })),
+      coin: this.state.coin,
+      key,
+    });
+    apply(x.wallet);
+    return x.bets;
+  },
   /** The round left open in a game, if there is one. */
   waiting(game) {
     const r = d.open.find(x => x.game === game && !x.over);

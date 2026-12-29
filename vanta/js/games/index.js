@@ -17,6 +17,7 @@ import gems from './gems.js';
 import cases from './cases.js';
 import balloon from './balloon.js';
 import sicbo from './sicbo.js';
+import race from './race.js';
 import dragontiger from './dragontiger.js';
 import { abyss, fox, rush, sevens, storm, tomb, vault, wyrm } from './slots.js';
 export const GAMES = [
@@ -48,9 +49,11 @@ export const GAMES = [
   hilo,
   baccarat,
   dragontiger,
+  race,
 ];
 /** Each game's category, its line in the lobby and the colour that lights it. Last, where it differs, the dark its cover fades into. */
 const ABOUT = {
+  race: ['quick', 'Eight cars, one night circuit', '#d3152f', '#0f2242'],
   storm: ['slots', 'Lightning orbs multiply every win, up to 500×.', '#3a1f7a'],
   tomb: ['slots', 'One symbol takes over the free spins.', '#a8641a'],
   gems: ['quick', 'Five stones, seven colours, match them up', '#7a35d6', '#2f0f42'],
@@ -83,7 +86,8 @@ const ABOUT = {
 GAMES.forEach(g => {
   [g.cat, g.line, g.glow, g.cover = g.glow] = ABOUT[g.id];
 });
-for (const id of ['gems', 'cases', 'balloon', 'sicbo', 'dragontiger']) GAMES.find(g => g.id === id).fresh = true;
+for (const id of ['gems', 'cases', 'balloon', 'sicbo', 'dragontiger', 'race'])
+  GAMES.find(g => g.id === id).fresh = true;
 /** The lobby's categories: [key, icon, name]. */
 export const CATS = [
   ['lobby', 'home', 'All games'],
@@ -97,4 +101,6 @@ export const CATS = [
   ['favs', 'starred', 'Favourites'],
 ];
 export const byId = Object.fromEntries(GAMES.map(g => [g.id, g]));
+// not a game, but its bets are counted beside them
+byId.football = { id: 'football', name: 'Football', rtp: '95%' };
 export { LIVE, TABLES, liveById, tableById, tablePic } from '../core/catalog.js';

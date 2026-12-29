@@ -50,6 +50,9 @@ const pick = (value, options, fallback) => (options.includes(value) ? value : fa
 export const config = {
   port: +(env.PORT || 8787),
   livePace: +(env.LIVE_PACE || 1), // the tests run live tables faster than real time
+  /** Where football fixtures and scores are read from. SPORTS_FEED=off closes the football pages to new bets. */
+  sportsFeed: env.SPORTS_FEED || 'https://api.openligadb.de/',
+  sportsPace: +(env.SPORTS_PACE || 1), // the tests settle matches faster than real time
   data: DATA,
   /** Where people reach this copy, such as https://play.example.com/, so shared links show the right picture. */
   url: env.SITE_URL ? new URL(env.SITE_URL).href : '',

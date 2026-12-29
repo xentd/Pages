@@ -167,6 +167,22 @@ const MIGRATIONS = [
   CREATE TABLE notices(id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id), kind TEXT NOT NULL, detail TEXT NOT NULL, t INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0) STRICT;
   CREATE INDEX notices_user ON notices(user,id);
   `,
+  // Football: real matches read from an outside source, and bets that wait for them to be played.
+  `
+  CREATE TABLE matches(id INTEGER PRIMARY KEY, league TEXT NOT NULL, t INTEGER NOT NULL, home TEXT NOT NULL, away TEXT NOT NULL, round INTEGER NOT NULL, gh INTEGER, ga INTEGER) STRICT;
+  CREATE INDEX matches_league ON matches(league,t);
+  CREATE TABLE feeds(league TEXT PRIMARY KEY, read INTEGER NOT NULL) STRICT;
+  CREATE TABLE slips(
+    id INTEGER PRIMARY KEY, code TEXT NOT NULL UNIQUE, key TEXT NOT NULL, no INTEGER NOT NULL, user INTEGER NOT NULL REFERENCES users(id), visit INTEGER NOT NULL REFERENCES visits(id),
+    asset TEXT NOT NULL, legs TEXT NOT NULL, stake INTEGER NOT NULL CHECK(stake>0), most INTEGER NOT NULL, pay INTEGER NOT NULL DEFAULT 0 CHECK(pay>=0 AND pay<=MAX(most,stake)),
+    state TEXT NOT NULL DEFAULT 'open' CHECK(state IN ('open','won','lost','void')), t INTEGER NOT NULL, settled INTEGER,
+    UNIQUE(user,key,no)
+  ) STRICT;
+  CREATE INDEX slips_user ON slips(user,id);
+  CREATE INDEX slips_open ON slips(state) WHERE state='open';
+  CREATE TRIGGER slips_fixed BEFORE UPDATE ON slips WHEN OLD.state<>'open' OR NEW.legs IS NULL OR NEW.stake<>OLD.stake OR NEW.user<>OLD.user BEGIN SELECT RAISE(ABORT,'a settled bet can''t be changed'); END;
+  CREATE TRIGGER slips_kept BEFORE DELETE ON slips BEGIN SELECT RAISE(ABORT,'bets can''t be deleted'); END;
+  `,
 ];
 
 export function open(file = join(config.data, 'vanta.db')) {

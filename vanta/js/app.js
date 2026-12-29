@@ -48,6 +48,7 @@ const lazy =
 const PAGES = {
   rewards: ['VIP and rewards', rewardsPage],
   account: ['Your account', lazy('./account.js', 'accountPage')],
+  football: ['Football', lazy('./football.js', 'footballPage')],
   lab: ['Test lab', () => lazy('./lab.js', 'labPage')(load3d)],
   ...(store.online && { race: ['Weekly race', racePage], console: ['Console', lazy('./admin.js', 'adminPage')] }),
 };
@@ -101,6 +102,7 @@ const link = (ic, text, to, tag) => item(ic, text, () => go('#/' + to), to || 'h
 const duo = [
   h('button', { type: 'button', onclick: () => go('#/') }, 'Casino'),
   h('button', { type: 'button', onclick: () => go('#/live') }, 'Live'),
+  h('button', { type: 'button', onclick: () => go('#/football') }, 'Sports'),
 ];
 const card = h('a.rankcard', { href: '#/rewards', onclick: () => drawer(false) });
 const desk = link('shield', 'Console', 'console');
@@ -124,6 +126,7 @@ rail.append(
     { 'aria-label': 'Main' },
     link('home', 'Lobby', ''),
     link('cam', 'Live tables', 'live'),
+    link('football', 'Football', 'football'),
     item('search', 'Search', search),
     link('crown', 'VIP and rewards', 'rewards', '1'),
     link('user', 'Your account', 'account'),
@@ -290,6 +293,7 @@ $('#foot').append(
     links('Casino', [
       ['Slots', '#/slots'],
       ['Live tables', '#/live'],
+      ['Football', '#/football'],
       ['Quick games', '#/quick'],
       ['Tables', '#/tables'],
     ]),
@@ -338,7 +342,7 @@ function route() {
   const mineNow = ++ticket;
   const [path, sub] = location.hash.replace(/^#\/?/, '').split('/');
   const liveTable = path === 'live' && sub ? liveById['live-' + sub] : null;
-  const g = liveTable ? byId[liveTable.game] : byId[path];
+  const g = liveTable ? byId[liveTable.game] : Object.hasOwn(PAGES, path) ? null : byId[path];
   const page = !g && Object.hasOwn(PAGES, path) ? path : null;
   const tab = TABS.includes(path) ? path : 'lobby';
   leave?.();
@@ -375,7 +379,7 @@ function route() {
     if (b.dataset.id === on) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   });
-  duo.forEach((b, i) => b.classList.toggle('on', (on === 'live') === !!i));
+  duo.forEach((b, i) => b.classList.toggle('on', i === (on === 'live' ? 1 : on === 'football' ? 2 : 0)));
   $('[data-dock=casino]').classList.toggle('on', !g && !page);
   $('[data-dock=rewards]').classList.toggle('on', page === 'rewards');
   $('[data-dock=account]')?.classList.toggle('on', page === 'account');
@@ -438,6 +442,8 @@ store.on(() => {
   me();
 });
 live.on('payment', paymentMoved);
+live.on('wallet', w => store.wallet(w));
+addEventListener('vanta:wallet', e => store.wallet(e.detail)); // the same, from the demo on this device
 addEventListener('vanta:payment', e => paymentMoved(e.detail)); // the same, from the cashier on this device
 addEventListener('vanta:me', route);
 try {

@@ -33,6 +33,18 @@ The dealers are virtual and only announce what the server decided. Each line has
 
 A table's minimum applies to the main bet. Blackjack's side bets are part of the stake, settled on the first cards and paid with the rest of the round.
 
+## Football
+
+Everything else here is decided by a random number. Football isn't: the matches are real, and so are the scores bets are settled on.
+
+**Where matches come from.** `server/football.mjs` reads each league's season from OpenLigaDB twice an hour, and every five minutes while a match is being played. Volunteers run it and type in the scores, so it's asked no more often than that, and a score only counts from two and a half hours after kick-off, when slips have usually been put right. If it can't be reached for six hours, betting stops and open bets wait. The demo reads the same address from the browser, at most once in ten minutes.
+
+**Where prices come from.** Not from a bookmaker. `js/core/football.js` works out how strong each side's attack and defence have been this season, turns that into goals each can expect, then into the chance of every bet, and keeps 5%. It knows nothing about injuries, line-ups or news, so somebody who does can beat it. That's fine for test money. It would not be for real money, which needs a proper odds supplier and somebody watching what's being bet.
+
+**A bet.** The page sends the match, the pick and the price it was shown. The server checks the match hasn't started and works out its own price. If the two differ, the bet is refused and the new price is sent back. The stake moves to the house's *stakes* account and stays there, for days if need be. Once a minute the server settles what it can: one lost leg loses an accumulator, and a match not played within seven days drops out of it, or returns a single's stake. A settled bet can't be edited, even if the source changes its score later.
+
+**Accumulators** multiply prices as whole numbers and round down once, at the end. One bet can return up to $250,000.
+
 ## Slots
 
 A whole spin, free spins included, is decided the moment it starts, and the page only plays it back. Ember Sevens and Midnight Vault stop real reels, so their returns are worked out exactly. Abyss refills after each win, so `tests/abyss.c` played 2.5 billion drops of it. The three in `slots-more.js` are measured the same way by `tests/more.c`, and the two in `slots-new.js` by `tests/new.c`. Every number is in [`TESTING.md`](TESTING.md).
@@ -47,7 +59,7 @@ Every movement is a transfer with two or more entries that add up to zero in eac
 | --- | --- |
 | player `cash` | what a player can bet |
 | player `held` | withdrawals in progress |
-| house `stakes` | bets in open rounds |
+| house `stakes` | bets in open rounds and unsettled football bets |
 | house `bank` | what the games have won or lost |
 | house `rewards` | what promotions have cost |
 | house `clearing` | what the payment provider has brought in and sent out |

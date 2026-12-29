@@ -14,6 +14,7 @@ import * as account from './account.mjs';
 import * as admin from './admin.mjs';
 import * as live from './live.mjs';
 import * as tables from './tables.mjs';
+import * as football from './football.mjs';
 import { recordEvidence } from './compliance.mjs';
 import { tick as sandboxTick } from './sandbox.mjs';
 import { checkBooks, checkQuietly, quickCheck, running, status } from './status.mjs';
@@ -45,6 +46,8 @@ const GET = {
   notices: [player, c => notices.list(c.user.id)],
   table: [any, c => tables.table(c)],
   tables: [any, c => tables.glance(c)],
+  football: [any, c => football.league(c.query.league)],
+  slips: [player, c => football.slips(c.user.id, c.query.before)],
   chat: [any, () => ({ list: social.messages(), online: live.online() })],
   race: [any, c => social.race(c.user)],
   bets: [player, c => play.history(c.user.id, c.query)],
@@ -72,6 +75,7 @@ const POST = {
   prefer: [player, done(c => account.prefer(c.user, c.body))],
   play: [player, c => (running(), play.start(c.user, c.body))],
   'table/bet': [player, c => (running(), tables.bet(c.user, c.body))],
+  slip: [player, c => (running(), football.place(c.user, c.body))],
   move: [player, c => (running(), play.move(c.user, c.body))],
   wait: [player, c => play.wait(c.user, c.body)],
   rotate: [player, c => fair.rotate(c.user.id, c.body.client)],
@@ -101,7 +105,7 @@ const POST = {
 };
 
 /** What a closed country can't do. Taking money out, limits, breaks and signing out always work. */
-const HERE_ONLY = new Set(['signup', 'play', 'table/bet', 'deposit', 'claim', 'swap', 'race/restart']);
+const HERE_ONLY = new Set(['signup', 'play', 'table/bet', 'slip', 'deposit', 'claim', 'swap', 'race/restart']);
 
 // ---- requests ----
 const CSP =
@@ -272,6 +276,7 @@ const every = (ms, f) =>
   }, ms).unref();
 every(1000, () => (play.sweep(), sandboxTick()));
 every(200, tables.tick);
+every(Math.max(200, 6e4 / config.sportsPace), football.tick);
 every(6e4, pay.expireOld);
 every(6e4, pay.chase);
 every(36e5, checkQuietly);
@@ -280,6 +285,7 @@ every(6e5, () => Date.now() - admin.lastBackup() > 864e5 && admin.backupNow());
 server.listen({ port: config.port, backlog: 4096 }, () => {
   audit(0, null, 'server started', { node: process.version });
   console.log(`Vanta is running on http://localhost:${server.address().port}`);
+  football.tick().catch(() => {});
   if (setup) console.log(`No owner yet. Open the site, choose New account, and use this code: ${setup}`);
 });
 let stopping = false;

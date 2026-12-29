@@ -20,6 +20,7 @@ export async function boot(env = {}, dir = mkdtempSync(join(tmpdir(), 'vanta-'))
       SIGNUP: 'open',
       RATE_LIMITS: '1000',
       SANDBOX_DELAY: '150',
+      SPORTS_FEED: 'off', // the tests never bother the real source
       ...env,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
