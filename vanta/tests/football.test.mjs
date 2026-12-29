@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { boot, wait } from './helper.mjs';
 import { feed, season } from './feed.mjs';
 import * as F from '../js/core/football.js';
+import { LAST } from '../js/core/last-season.js';
 
 const HOUR = 36e5;
 const DAY = 24 * HOUR;
@@ -50,6 +51,15 @@ test('no price is offered before both sides have played enough, or once a match 
   const [ready, started] = F.board([...few, m(5, now - 5 * DAY, 'B', 'A', [0, 0]), ...next], now).slice(-2);
   assert.ok(ready.odds && !started.odds);
 });
+test('last season’s strengths fit the names OpenLigaDB uses, and only promoted sides are new', () => {
+  const now = {
+    pl: 'FC Arsenal|Manchester City|Brighton & Hove Albion|FC Liverpool|Aston Villa|Leeds United|Brentford F.C.|Chelsea FC|Hull City|Newcastle United FC|Tottenham Hotspur FC|AFC Bournemouth|Nottingham Forest|Everton FC|Sunderland|Coventry City|Manchester United FC|Fulham FC|Crystal Palace FC|Ipswich Town',
+    bl1: 'Bayer 04 Leverkusen|SC Freiburg|Borussia Dortmund|FC Bayern München|RB Leipzig|FC Augsburg|SV 07 Elversberg|Eintracht Frankfurt|SV Werder Bremen|TSG Hoffenheim|1. FC Köln|1. FSV Mainz 05|VfB Stuttgart|Hamburger SV|SC Paderborn 07|FC Schalke 04|1. FC Union Berlin|Borussia Mönchengladbach',
+  };
+  const fresh = l => now[l].split('|').filter(n => !LAST[l].sides[F.sideKey(n)]);
+  assert.deepEqual(fresh('pl'), ['Hull City', 'Coventry City', 'Ipswich Town']);
+  assert.deepEqual(fresh('bl1'), ['SV 07 Elversberg', 'SC Paderborn 07', 'FC Schalke 04']);
+});
 test('returns are exact, round down, and stop at the limit', () => {
   assert.equal(F.returns(1000, [185]), 1850);
   assert.equal(F.returns(33, [133]), 43);
@@ -66,6 +76,11 @@ test('odd data from the source is dropped rather than guessed at', () => {
     matchResults: [{ resultTypeID: 2, pointsTeam1: 2, pointsTeam2: 1 }],
   };
   assert.deepEqual(F.readMatch(good).score, [2, 1]);
+  const english = n => F.readMatch({ ...good, team1: { teamName: n } }, 'pl').home;
+  assert.deepEqual(
+    ['FC Liverpool', 'Brentford F.C.', 'AFC Bournemouth', 'Newcastle United FC', 'Hull City'].map(english),
+    ['Liverpool', 'Brentford', 'Bournemouth', 'Newcastle United', 'Hull City'],
+  );
   for (const bad of [
     null,
     {},
@@ -95,12 +110,12 @@ test('settling: won, lost, returned, and accumulators with a match called off', 
   assert.deepEqual([is([leg(1, 'h', 200)], { 1: [2, 1] }, later)].map(r => [r.state, r.pay])[0], ['won', 2000]);
   assert.equal(is([leg(1, 'a', 200)], { 1: [2, 1] }, later).state, 'lost');
   assert.equal(is([leg(1, 'h', 200)], {}, later).state, 'open');
-  assert.deepEqual([is([leg(1, 'h', 200)], {}, t + 8 * DAY)].map(r => [r.state, r.pay])[0], ['void', 1000]);
+  assert.deepEqual([is([leg(1, 'h', 200)], {}, t + 15 * DAY)].map(r => [r.state, r.pay])[0], ['void', 1000]);
   const two = [leg(1, 'h', 200), leg(2, 'o', 150)];
   assert.equal(is(two, { 1: [2, 1] }, later).state, 'open');
   assert.equal(is(two, { 1: [0, 1] }, later).state, 'lost'); // one lost leg is enough
   assert.equal(is(two, { 1: [2, 1], 2: [2, 1] }, later).pay, 3000);
-  assert.equal(is(two, { 1: [2, 1] }, t + 8 * DAY).pay, 2000); // the match called off drops out
+  assert.equal(is(two, { 1: [2, 1] }, t + 15 * DAY).pay, 2000); // the match called off drops out
   const early = { id: 1, t: placed - 1, score: [2, 1] };
   assert.equal(F.settleSlip({ t: placed, stake: 1000, legs: [leg(1, 'h', 200)] }, () => early, later).state, 'void');
 });
@@ -121,7 +136,7 @@ const until = async f => {
 };
 before(async () => {
   src = await feed();
-  s = await boot({ SPORTS_FEED: src.url, SPORTS_PACE: '100000' });
+  s = await boot({ SPORTS_FEED: src.url, SPORTS_PACE: '200000' });
   owner = s.person();
   await owner.join('Boss', { invite: 'ownercode' });
   [ann, bob] = [s.person(), s.person()];
@@ -144,7 +159,13 @@ test('real fixtures come through with prices, and a league that fails doesn’t 
   assert.ok(next.every(m => m.t > Date.now() && Object.keys(m.odds).length === 7 && !m.score));
   const third = await ann.get('football?league=bl3');
   assert.deepEqual([third.open, third.list], [false, []]);
-  assert.equal((await ann.get('football?league=__proto__')).league, 'bl1');
+  assert.equal((await ann.get('football?league=__proto__')).league, 'pl');
+  assert.equal(x.table.length, 18);
+  assert.deepEqual(
+    x.table.map(r => r.pts),
+    x.table.map(r => r.pts).sort((a, b) => b - a),
+  );
+  assert.ok(x.table.every(r => r.p === 20 && r.w + r.d + r.l === r.p && r.pts === r.w * 3 + r.d));
 });
 test('the page can’t name its own price, match, score or stake', async () => {
   const [m, m2] = await upcoming();
@@ -266,7 +287,7 @@ test('bets survive a restart, and old prices are never taken when the source is 
   db.exec(`UPDATE feeds SET read=${Date.now() - 7 * HOUR}`);
   db.close();
   src.down = true;
-  const again = await boot({ SPORTS_FEED: src.url, SPORTS_PACE: '100000' }, s.dir);
+  const again = await boot({ SPORTS_FEED: src.url, SPORTS_PACE: '200000' }, s.dir);
   Object.assign(s, { base: again.base, stop: again.stop, end: again.end, child: again.child });
   assert.equal((await bob.get('slips')).list.filter(x => x.state === 'open').length, 3);
   const board = await ann.get('football?league=bl1');

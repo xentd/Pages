@@ -10,7 +10,17 @@ import { notify } from './notices.mjs';
 import { tell } from './live.mjs';
 import { status } from './status.mjs';
 import { coinById } from '../js/core/coins.js';
-import { LEAGUES, STALE, SlipError, board, checkSlip, readLeague, seasonOf, settleSlip } from '../js/core/football.js';
+import {
+  LEAGUES,
+  STALE,
+  SlipError,
+  board,
+  checkSlip,
+  readLeague,
+  seasonOf,
+  settleSlip,
+  standings,
+} from '../js/core/football.js';
 
 const open = config.sportsFeed !== 'off';
 const matchOf = r => ({
@@ -31,7 +41,11 @@ const find = id => {
 const boards = {}; // league -> { read, list }
 const readAt = league => q('SELECT read FROM feeds WHERE league=?').get(league)?.read || 0;
 function build(league, matches, read) {
-  boards[league] = { read, list: board(matches, Date.now()).map(m => ({ ...m, league })) };
+  boards[league] = {
+    read,
+    list: board(matches, Date.now(), league).map(m => ({ ...m, league })),
+    table: standings(matches),
+  };
 }
 async function get(url) {
   const r = await fetch(url, { signal: AbortSignal.timeout(20000), headers: { accept: 'application/json' } });
@@ -86,7 +100,7 @@ const fresh = b => !!b && Date.now() - b.read < STALE;
 export function league(name) {
   const id = Object.hasOwn(LEAGUES, String(name)) ? name : Object.keys(LEAGUES)[0];
   const b = boards[id];
-  return { league: id, read: b?.read || 0, open: open && fresh(b), list: b?.list || [] };
+  return { league: id, read: b?.read || 0, open: open && fresh(b), list: b?.list || [], table: b?.table || [] };
 }
 const shown = b => {
   const row = { ...b, legs: JSON.parse(b.legs) };
