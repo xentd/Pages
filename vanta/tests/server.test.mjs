@@ -43,6 +43,7 @@ const GOOD = {
   sicbo: { bets: { big: 60, x6: 20, t11: 20 } },
   dragontiger: { bets: { dragon: 60, suited: 40 } },
   balloon: { d: 'medium' },
+  race: { race: 5, bets: { w3: 60, p1: 40 } },
 };
 const books = async () => {
   const b = (await owner.post('admin/check')).books;
@@ -943,7 +944,7 @@ test('a database from the first version of Vanta moves up without losing a bet',
   db.exec(`DROP TRIGGER live_kept; DROP INDEX rounds_live; DROP INDEX rounds_nonce; DROP INDEX rounds_open; ALTER TABLE rounds DROP COLUMN live; DROP TABLE live;
     CREATE UNIQUE INDEX rounds_open ON rounds(user,game,book) WHERE state='open'; PRAGMA user_version=1`);
   db.exec(
-    'DROP TABLE notices; DROP TABLE resets; DROP INDEX payments_open; DROP INDEX payments_tx; ALTER TABLE users DROP COLUMN held_until',
+    'DROP TABLE slips; DROP TABLE matches; DROP TABLE feeds; DROP TABLE notices; DROP TABLE resets; DROP INDEX payments_open; DROP INDEX payments_tx; ALTER TABLE users DROP COLUMN held_until',
   );
   for (const c of ['net', 'tag', 'conf', 'need', 'anyway', 'chased', 'tx'])
     db.exec(`ALTER TABLE payments DROP COLUMN ${c}`);

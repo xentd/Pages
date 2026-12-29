@@ -3,6 +3,7 @@ import { createHash, createHmac } from 'node:crypto';
 import assert from 'node:assert/strict';
 import * as E from '../js/core/engine.js';
 import { Round, advise, DECKS, MAX_HANDS } from '../js/core/blackjack.js';
+import * as V from '../js/core/racing.js';
 import * as M from '../js/core/more.js';
 
 for (const s of ['', 'abc', 'x'.repeat(55), 'y'.repeat(56), 'z'.repeat(64), 'q'.repeat(300)])
@@ -161,6 +162,18 @@ show('Roulette', 36 / 37);
   const sb = M.SICBO_SPOTS.map(x => rolls.reduce((a, d) => a + M.sicboPays(x, d), 0) / 216);
   assert.equal(sb.length, 37);
   show('Sic Bo, every spot', ...within(range(sb), 0.96, 0.973));
+  // Night Race: every price in every race
+  const car = [...Array(8).keys()];
+  const bets = car.flatMap(i => [
+    `w${i}`,
+    `p${i}`,
+    ...car.filter(j => j !== i).flatMap(j => [`f${i}${j}`, `v${i}${j}`]),
+  ]);
+  const nr = Array.from({ length: V.RACES }, (_, i) =>
+    bets.map(b => V.raceChance(i + 1, b) * V.racePrice(i + 1, b)),
+  ).flat();
+  assert.equal(nr.length, 24 * 128);
+  show('Night Race, every price', ...within(range(nr), 0.95, 0.96 + 1e-9));
   // Dragon Tiger: all 2,704 pairs of cards
   const cards = Array.from({ length: 52 }, (_, i) => E.deckCard(i));
   const dt = M.DT_SPOTS.map(x => {
@@ -288,6 +301,7 @@ show('Roulette', 36 / 37);
     ['cases', { risk: 'medium' }],
     ['sicbo', { bets: { small: 100, odd: 100, t10: 100, s6: 100 } }],
     ['dragontiger', { bets: { dragon: 400, tie: 100 } }],
+    ['race', { race: 7, bets: { w2: 100, p5: 100, f13: 100, v04: 100 } }],
     ['balloon', { d: 'medium' }, (r, i) => (i < 3 ? { a: 'pump' } : { a: 'cash' })],
     ['crash', { auto: 2 }, () => ({ a: 'end', at: 1e9 })],
     ['crash', { auto: null }, () => ({ a: 'cash', at: 3000 })],
@@ -303,7 +317,9 @@ show('Roulette', 36 / 37);
     assert(rtp > 0.945 && rtp < 1.01, `${game} ${rtp}`);
     show(`${game}, played through`, rtp);
     let tiny = 0;
-    const cents = params.bets ? { bets: Object.fromEntries(Object.keys(params.bets).map(k => [k, 1])) } : params;
+    const cents = params.bets
+      ? { ...params, bets: Object.fromEntries(Object.keys(params.bets).map(k => [k, 1])) }
+      : params;
     for (let i = 0; i < 5e4; i++) {
       const r = play(game, cents, 1, Math.random, choose);
       tiny += r.pay / r.staked;
