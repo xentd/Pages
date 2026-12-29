@@ -41,6 +41,7 @@ const GET = {
   ],
   feed: [any, () => play.feed()],
   table: [any, c => tables.table(c)],
+  tables: [any, c => tables.glance(c)],
   chat: [any, () => ({ list: social.messages(), online: live.online() })],
   race: [any, c => social.race(c.user)],
   bets: [player, c => play.history(c.user.id, c.query)],

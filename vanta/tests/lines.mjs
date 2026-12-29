@@ -3,4 +3,5 @@ import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../js/dealers.js', import.meta.url), 'utf8');
 const body = src.slice(src.indexOf('const NUM = ['), src.indexOf('export const DEALERS'));
 const { ROULETTE, BACCARAT } = new Function(`${body}; return { ROULETTE, BACCARAT };`)();
-export const DEALERS = { elena: Object.keys(ROULETTE), marcus: Object.keys(BACCARAT) };
+const [R, B] = [ROULETTE, BACCARAT].map(x => Object.keys(x));
+export const DEALERS = { elena: R, maya: R, marcus: B, daniel: B };

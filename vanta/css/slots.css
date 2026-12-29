@@ -796,11 +796,8 @@
 }
 .cloth {
   padding: 14px;
-  background: #0d3a2b;
+  background: var(--cloth, #0d3a2b);
   container-type: inline-size;
-}
-.cloth.baccarat {
-  background: #0c4d59;
 }
 .cloth .zones {
   width: 100%;
@@ -873,13 +870,107 @@
 .track.lives {
   grid-auto-columns: clamp(260px, 32vw, 420px);
 }
-.liveroom .flag {
-  color: #11141b;
-  font-size: 13px;
+.liveroom .now {
   position: absolute;
+  z-index: 2;
   left: 12px;
   top: 12px;
-  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: #0b0c10d9;
+  color: #fff;
+}
+.liveroom .now[hidden] {
+  display: none;
+}
+.liveroom .now i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #8b93a5;
+}
+.liveroom .now.open i {
+  background: var(--up, #1fc98b);
+}
+.liveroom .now b {
+  font-size: 14px;
+  font-weight: 660;
+  font-stretch: 100%;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+.liveroom > div {
+  padding-top: 70px;
+}
+.liveroom .past {
+  grid-column: 1/-1;
+  margin-bottom: 10px;
+}
+.liveroom .past:empty {
+  display: none;
+}
+.liveroom .past span {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: #fff;
+}
+.liveroom .here:empty {
+  display: none;
+}
+.wrapgrid.lives {
+  grid-template-columns: 1fr 1fr;
+}
+.wrapgrid.lives .room {
+  aspect-ratio: 1.9;
+}
+.wrapgrid.lives .room > div > b {
+  font-size: 21px;
+}
+.points {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--gap);
+}
+.points > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  align-items: center;
+  padding: 20px 22px;
+  border-radius: 16px;
+  background: var(--s1);
+}
+.points .i {
+  color: var(--red);
+  width: 24px;
+  height: 24px;
+}
+.points p {
+  grid-column: 2;
+  margin: 0;
+  color: var(--soft);
+  font-size: 15px;
+  line-height: 1.45;
+}
+@media (max-width: 820px) {
+  .wrapgrid.lives,
+  .points {
+    grid-template-columns: 1fr;
+  }
+  .wrapgrid.lives .room {
+    aspect-ratio: 1.55;
+  }
+  .points > div {
+    padding: 16px 18px;
+  }
 }
 .liveroom .pic {
   object-position: 50% 20%;
