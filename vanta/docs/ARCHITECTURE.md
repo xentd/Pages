@@ -65,12 +65,20 @@ A slot's feature costs a set number of bets. The stake has to be an exact multip
 
 Deposits are credited only from a signed webhook, once, for the amount that arrived. Withdrawals need the password again, are held from the moment they're asked for, and can't be cancelled by the player. Large ones, and money that came in and went out with little play, wait for a person. Nobody can approve their own.
 
+Providers lose messages, so once a minute the server asks about any payment that has gone quiet. The answer goes through the same door as a webhook, so nothing is credited twice. More coins sent to an address that has already been used become a new deposit, told apart by their transaction.
+
 ## Accounts
 
 scrypt passwords (N=65536), sessions in `HttpOnly`, `SameSite=Strict` cookies, optional two-step codes with recovery codes, rate limits on everything, a strict content security policy, and a custom header plus origin check on every change. The audit log is chained by hash.
 
+There's no email on an account, so a forgotten password goes through an operator, who makes a one-time code. Using it signs out every device, tells the player, and sends withdrawals to a person for a day, so a stolen code can't empty an account quietly.
+
+Wrong passwords are counted for each name and address together. A stranger can't lock someone out by guessing at their name.
+
+`server/notices.mjs` keeps each player's last notifications: payments, ranks, challenges and anything to do with security.
+
 ## Choices worth knowing
 
-- **SQLite, not Postgres.** One server on one disk is simpler to run, back up and reason about, and it settled about a thousand bets a second in a test on one machine. Going past one server means moving to Postgres. The SQL sits in `server/*.mjs` and is ordinary, but the triggers would need rewriting.
+- **SQLite, not Postgres.** One server on one disk is simpler to run, back up and reason about. With 300 people playing at once on two cores it settled over 500 bets a second and refused none (`tests/load.mjs`), which is far more than this needs today. The limits are real, though: one copy, one disk, and a short gap at each deploy. Past that, it needs Postgres, and chat, live bets and rate limits need somewhere shared to live. The SQL sits in `server/*.mjs` and is ordinary, but the triggers would need rewriting.
 - **No framework and no packages.** Less to patch, and nothing between the code and what it does.
 - **The browser backend is a copy of the rules, not of the security.** It exists so the site still works as a static page.
