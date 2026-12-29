@@ -4,6 +4,7 @@ import { h, fill, icon, amt, usd, toast, calm } from './ui.js';
 import { WHEEL, REDS, roulettePays, bacTotal } from './core/engine.js';
 import { LIVE, liveById } from './core/catalog.js';
 import { account } from './social.js';
+import { results } from './results.js';
 import { reminder } from './safer.js';
 import { sfx, loop, stopLoops } from './sound.js';
 import { chipFor, spots } from './games/spots.js';
@@ -40,6 +41,7 @@ export function tablePage(id, V) {
   const clock = h('b');
   const ring = h('div.ring', { role: 'timer', 'aria-label': 'Seconds left to bet' }, clock);
   const state = h('span');
+  const board = results(def.game);
   const past = h('div.past', { role: 'group', 'aria-label': 'Last results' });
   const outcome = h('div.outcome', { role: 'status' });
   const stage = h(
@@ -381,11 +383,13 @@ export function tablePage(id, V) {
     }
   }, 100);
 
-  const paintPast = list =>
+  const paintPast = list => {
     fill(
       past,
       list.slice(0, 14).map(r => chipOf(def.game, r.out)),
     );
+    board.set(list.map(r => (def.game === 'roulette' ? r.out.n : r.out.winner)));
+  };
   function finish(x) {
     const rounds = [...mine.values()].filter(r => r.over && !r.shown);
     const bet = cents(rounds.reduce((a, r) => a + r.bet, 0));
@@ -530,6 +534,7 @@ export function tablePage(id, V) {
       proof,
       how,
     ),
+    board.el,
     h(
       'section.promise',
       icon('shield'),

@@ -1,0 +1,603 @@
+/* The lobby: the front banner, the offers and the ranks. */
+
+/* ---- the three banners ---- */
+.bans {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+.ban {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  align-items: center;
+  min-height: clamp(214px, 17.4vw, 252px);
+  padding: 20px 24px;
+  border-radius: 16px;
+  text-align: left;
+  text-decoration: none;
+  color: #fff;
+  background: var(--c);
+  box-shadow: inset 0 0 0 1px #ffffff2e;
+  transition: transform 0.25s var(--ease);
+}
+.ban > .pic,
+.ban > .loop {
+  z-index: -2;
+  left: 17%;
+  width: 83%;
+  object-position: 88% 22%;
+  transition: transform 0.6s var(--ease);
+}
+.ban::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(95deg, var(--c) 34%, color-mix(in srgb, var(--c) 45%, #0000) 54%, #0000 72%);
+  box-shadow: inset 0 0 0 1px #ffffff2e;
+}
+.ban-t {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  justify-items: start;
+  max-width: 52%;
+}
+/* the poster face: the same letters as the rest, squeezed. Only banners and game covers use it */
+.ban strong,
+.promo h3,
+.tile .cap b {
+  font-weight: 880;
+  font-stretch: 66%;
+  letter-spacing: -0.005em;
+  line-height: 0.96;
+  text-transform: uppercase;
+}
+.ban strong {
+  font-size: clamp(29px, 2.5vw, 38px);
+  white-space: nowrap;
+}
+.ban em {
+  display: block;
+  font-style: normal;
+  color: var(--ink2);
+}
+.ban span:not(.ban-t, .btn) {
+  font-size: 14.5px;
+  line-height: 1.4;
+  color: #ffffffe6;
+}
+.ban .btn {
+  height: 40px;
+  padding: 0 18px;
+  margin-top: 4px;
+}
+@media (hover: hover) {
+  .ban:hover {
+    transform: translateY(-3px);
+  }
+  .ban:hover > .pic {
+    transform: scale(1.04);
+  }
+}
+
+/* ---- finding a game ---- */
+.finder {
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+}
+.shelf-h h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.shelf-h h2 .i {
+  width: 20px;
+  height: 20px;
+  color: var(--red);
+}
+.shelf-h .all {
+  margin-left: auto;
+  height: 38px;
+  padding: 0 15px;
+  font-size: 14.5px;
+}
+.all + .arrows {
+  margin-left: 0;
+}
+
+/* ---- game covers: a coloured rim, and the name like a poster ---- */
+.tile {
+  container-type: inline-size;
+}
+.bento {
+  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr));
+}
+.tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--rim) 82%, #fff);
+  opacity: 0.85;
+  pointer-events: none;
+}
+.tile .pic {
+  height: 100%;
+}
+.tile .cap {
+  padding: 46% 8px 11px;
+  text-align: center;
+  background: linear-gradient(
+    #0000,
+    color-mix(in srgb, var(--c) 55%, #000c) 62%,
+    color-mix(in srgb, var(--c) 40%, #000) 100%
+  );
+}
+.tile .cap b {
+  font-size: 19cqw;
+  text-shadow: 0 2px 10px #0009;
+}
+.tile .cap small {
+  margin-top: 5px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #ffffffd9;
+}
+.track.games,
+.track.big6 {
+  grid-auto-columns: clamp(132px, 12.4vw, 162px);
+}
+@media (min-width: 981px) {
+  .track.big6 {
+    grid-auto-columns: calc((100% - 5 * var(--gap)) / 6);
+  }
+}
+
+/* ---- tables: the picture, then a panel with what you need to know ---- */
+.room {
+  aspect-ratio: auto !important;
+  display: flex;
+  flex-direction: column;
+  background: var(--s1);
+  box-shadow: inset 0 0 0 1px #ffffff14;
+}
+.room > .pic,
+.room > .loop {
+  position: absolute;
+  inset: 0 0 auto;
+  height: auto;
+  aspect-ratio: 16/9.4;
+}
+.room > div:not(.past) {
+  position: static;
+  margin-top: 58.75%;
+  padding: 12px 15px 14px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 10px;
+  background: var(--s1);
+}
+.room b {
+  font-size: 17px;
+}
+.room > div > .here {
+  grid-area: 2 / 2;
+}
+.room > div > span:not(.now) {
+  grid-area: 2 / 1;
+  font-weight: 650;
+  color: var(--green);
+}
+.room > div > small:last-child {
+  grid-column: 1 / -1;
+  text-align: left;
+  color: var(--soft);
+}
+.room .kind,
+.room .virtual {
+  position: absolute;
+  z-index: 2;
+  top: 11px;
+  height: 27px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: #0b0c10e0;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+}
+.room .kind {
+  left: 11px;
+}
+.room .virtual {
+  right: 11px;
+  color: var(--soft);
+  font-weight: 550;
+}
+.liveroom {
+  container-type: inline-size;
+}
+.liveroom > div:not(.past) {
+  padding-top: 12px;
+}
+.liveroom > div > b {
+  grid-column: 1;
+}
+.liveroom .now {
+  position: static;
+  grid-area: 1 / 2;
+  height: 26px;
+  padding: 0;
+  background: none;
+}
+.liveroom .now b {
+  font-size: 13.5px;
+  color: var(--soft);
+}
+.liveroom .past {
+  position: absolute;
+  z-index: 1;
+  left: 11px;
+  right: 11px;
+  top: calc(58.75cqw - 38px);
+  margin: 0;
+  justify-content: flex-start;
+}
+.track.lives {
+  grid-auto-columns: clamp(258px, 23.2vw, 300px) !important;
+}
+
+/* ---- offers ---- */
+.deals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+  margin-top: var(--sec);
+}
+.promo {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 18px;
+  min-height: 196px;
+  padding: 22px 24px;
+  display: grid;
+  align-items: center;
+  background: var(--s1);
+}
+.promo .pic {
+  z-index: -1;
+  object-position: 100% 50%;
+}
+.promo > div {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  max-width: 56%;
+}
+.promo h3 {
+  font-size: clamp(20px, 1.8vw, 25px);
+  line-height: 1.08;
+}
+.promo p {
+  color: #ffffffe0;
+  font-size: 14.5px;
+  line-height: 1.4;
+}
+.promo .btn {
+  margin-top: 10px;
+  height: 42px;
+  padding: 0 18px;
+}
+
+/* ---- the ranks ---- */
+.vipband {
+  display: grid;
+  grid-template-columns: minmax(270px, 1fr) minmax(0, 2.6fr);
+  margin-top: var(--sec);
+  border-radius: 20px;
+  overflow: hidden;
+  background: var(--s1);
+}
+.standing {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 16px;
+  align-items: center;
+  align-content: center;
+  padding: 26px;
+  background: var(--s2);
+}
+.standing .medal {
+  width: 92px;
+  height: 60px;
+}
+.standing small {
+  color: var(--soft);
+  font-size: 14px;
+}
+.standing h2 {
+  font-size: 30px;
+  line-height: 1.05;
+}
+.standing :is(.bar, p, .btn) {
+  grid-column: 1 / -1;
+}
+.standing .bar {
+  margin-top: 8px;
+}
+.standing p {
+  color: var(--soft);
+  font-size: 14.5px;
+}
+.standing .btn {
+  margin-top: 8px;
+}
+.rungs {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(112px, 1fr);
+  overflow-x: auto;
+  scrollbar-width: none;
+  scroll-snap-type: x proximity;
+}
+.rungs li {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 3px;
+  padding: 24px 8px;
+  text-align: center;
+  scroll-snap-align: start;
+}
+.rungs img {
+  width: 84px;
+  height: 56px;
+  object-fit: contain;
+  margin-bottom: 8px;
+}
+.rungs b {
+  font-size: 16.5px;
+}
+.rungs span {
+  font-size: 14px;
+  color: var(--soft);
+}
+.rungs small {
+  font-size: 13px;
+  color: var(--mute);
+}
+.rungs .on {
+  background: #ffffff0d;
+  box-shadow: inset 0 3px #fff;
+}
+
+/* ---- the bell ---- */
+.bell {
+  position: relative;
+}
+.bell em {
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--red);
+  color: #fff;
+  font: 700 11.5px/18px inherit;
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.notices {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.notices button {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  text-align: left;
+  color: var(--soft);
+}
+.notices button:hover {
+  background: var(--s2);
+}
+.notices .new button {
+  background: var(--s2);
+  color: #fff;
+}
+.notices .new i {
+  background: var(--red);
+  color: #fff;
+}
+.notices i {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--s3);
+}
+.notices span {
+  display: grid;
+  min-width: 0;
+}
+.notices b {
+  color: #fff;
+}
+.notices small {
+  font-size: 13.5px;
+  line-height: 1.4;
+  color: var(--soft);
+}
+.notices time {
+  font-size: 13px;
+  color: var(--mute);
+}
+.demo-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--s2);
+  color: var(--soft);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.demo-note .i {
+  flex: none;
+}
+
+@media (max-width: 1240px) {
+  .vipband {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .standing {
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  }
+  .standing :is(.bar, p, .btn) {
+    grid-column: auto;
+    margin: 0;
+  }
+  .standing .bar {
+    grid-area: 1 / 3;
+    align-self: end;
+  }
+  .standing p {
+    grid-area: 2 / 3;
+  }
+  .standing :is(.medal, .btn, .medal + div) {
+    grid-row: 1 / 3;
+  }
+}
+@media (max-width: 980px) {
+  .deals {
+    grid-template: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 44%;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    margin-inline: calc(var(--pad) * -1);
+    padding-inline: var(--pad);
+    scroll-padding-inline: var(--pad);
+  }
+  .promo {
+    scroll-snap-align: start;
+  }
+  .promo > div {
+    max-width: 54%;
+  }
+}
+@media (max-width: 640px) {
+  /* the bell keeps its place in the bar, so the bar gets tighter */
+  .top > div {
+    grid-template-columns: auto minmax(0, 1fr) auto !important;
+    gap: 4px;
+    padding-inline: 12px 8px;
+  }
+  .top .ends:not(:has(.user)) {
+    display: flex;
+  }
+  .top .ends:not(:has(.user)):has(.bell[hidden]) {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .deals {
+    grid-auto-columns: 86%;
+  }
+  .promo {
+    min-height: 164px;
+    padding: 18px;
+    border-radius: 16px;
+    scroll-snap-align: start;
+  }
+  .promo h3 {
+    font-size: 21px;
+  }
+  .standing {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 20px;
+  }
+  .standing :is(.bar, p, .btn) {
+    grid-area: auto;
+    grid-column: 1 / -1;
+  }
+  .standing :is(.medal, .btn, .medal + div) {
+    grid-row: auto;
+  }
+  .standing .btn {
+    margin-top: 6px;
+  }
+  .rungs li {
+    padding: 18px 6px;
+  }
+}
+@media (max-width: 980px) {
+  /* one and a bit at a time, so it's clear there's more */
+  .bans {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: min(86%, 380px);
+    gap: 10px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    margin-inline: calc(var(--pad) * -1);
+    padding-inline: var(--pad);
+    scroll-padding-inline: var(--pad);
+  }
+  .ban {
+    scroll-snap-align: start;
+    min-height: 206px;
+    padding: 16px 18px;
+  }
+  .ban strong {
+    font-size: 32px;
+  }
+  .finder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 640px) {
+  .shelf-h .arrows {
+    display: none;
+  }
+  .track.games,
+  .track.big6 {
+    grid-auto-columns: calc((100% - 2 * var(--gap)) / 2.72) !important;
+  }
+  .track.lives,
+  .track.rooms {
+    grid-auto-columns: 74% !important;
+  }
+  .tile .cap {
+    padding: 40% 5px 9px;
+  }
+  .bento {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .tile .cap small {
+    font-size: 12px;
+    margin-top: 3px;
+  }
+}

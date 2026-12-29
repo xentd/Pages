@@ -1,11 +1,27 @@
-/* node server/restore.mjs <backup file>
+/* node server/restore.mjs <backup file>      or: node server/restore.mjs offsite [name]
    Stop the server first. This checks the backup, keeps the database it replaces, and puts the backup in its place. */
 import { copyFileSync, existsSync, renameSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { config } from './config.mjs';
 import { verify } from './backup.mjs';
+import { fetchOut, listOut } from './offsite.mjs';
 
-const from = process.argv[2];
+let from = process.argv[2];
+if (from === 'offsite') {
+  if (!config.offsite) {
+    console.error('Set the BACKUP_S3_ settings first');
+    process.exit(1);
+  }
+  const all = await listOut();
+  const name = process.argv[3] ? all.find(n => n.includes(process.argv[3])) : all[0];
+  if (!name) {
+    console.error('There’s no such backup in the store');
+    process.exit(1);
+  }
+  from = join(config.data, 'fetched.db');
+  await fetchOut(name, from);
+  console.log(`Fetched ${name}`);
+}
 if (!from || !existsSync(from)) {
   console.error('Give the path of a backup, such as data/backups/vanta-20261227-040000.db');
   process.exit(1);

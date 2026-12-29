@@ -156,6 +156,17 @@ const MIGRATIONS = [
   ALTER TABLE payments ADD COLUMN anyway INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE sandbox ADD COLUMN need INTEGER NOT NULL DEFAULT 1;
   `,
+  // Getting back into an account, chasing lost payment messages, and a player's notifications.
+  `
+  CREATE TABLE resets(hash TEXT PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id), by INTEGER NOT NULL REFERENCES users(id), made INTEGER NOT NULL, until INTEGER NOT NULL, used INTEGER, two INTEGER NOT NULL DEFAULT 0) STRICT;
+  ALTER TABLE users ADD COLUMN held_until INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE payments ADD COLUMN chased INTEGER;
+  ALTER TABLE payments ADD COLUMN tx TEXT;
+  CREATE UNIQUE INDEX payments_tx ON payments(provider,tx) WHERE tx IS NOT NULL;
+  CREATE INDEX payments_open ON payments(updated) WHERE state IN ('waiting','confirming','sending');
+  CREATE TABLE notices(id INTEGER PRIMARY KEY, user INTEGER NOT NULL REFERENCES users(id), kind TEXT NOT NULL, detail TEXT NOT NULL, t INTEGER NOT NULL, seen INTEGER NOT NULL DEFAULT 0) STRICT;
+  CREATE INDEX notices_user ON notices(user,id);
+  `,
 ];
 
 export function open(file = join(config.data, 'vanta.db')) {

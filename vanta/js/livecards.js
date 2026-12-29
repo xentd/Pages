@@ -84,14 +84,16 @@ export function liveRoom(t) {
       `vid/${t.dealer}/card.mp4`,
       h('img.pic', { src: `img/live-${t.dealer}.webp`, alt: '', decoding: 'async', loading: 'lazy' }),
     ),
-    state,
+    h('span.kind', t.game === 'roulette' ? 'Roulette' : 'Baccarat'),
+    h('span.virtual', 'Virtual dealer'),
+    past,
     h(
       'div',
-      past,
       h('b', t.name),
+      state,
       h('span', `${usd(t.min)} to ${usd(t.max)}`),
       people,
-      h('small', `${t.host}, virtual dealer`),
+      h('small', `${t.host}, ${t.game === 'roulette' ? 'single zero' : 'tie pays 8 to 1'}`),
     ),
   );
   let shown = '';

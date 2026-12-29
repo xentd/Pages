@@ -669,7 +669,7 @@ const PAPER = '#f8f8fb',
 const faceTex = c =>
   once(`f${c.r}-${c.s}`, () =>
     tex(400, 568, g => {
-      // a big index and one large emblem, so it reads at phone size
+      // a big index and one large emblem, so it reads at phone size. The emblem starts where the next card in a fan covers it
       paper(g);
       const ink = c.s === 1 || c.s === 2 ? '#e01f3f' : '#141212';
       g.fillStyle = ink;
@@ -682,12 +682,12 @@ const faceTex = c =>
       suit(g, c.s, 82, 234, 84);
       if (c.r > 10) {
         g.beginPath();
-        g.roundRect(160, 262, 204, 270, 24);
+        g.roundRect(190, 262, 182, 276, 22);
         g.fill();
         g.fillStyle = PAPER;
-        path(g, c.r === 11 ? star : c.r === 13 ? CROWN : diadem, 264, 360, 124);
-        suit(g, c.s, 264, 474, 58);
-      } else suit(g, c.s, 256, 402, c.r === 1 ? 262 : 220);
+        path(g, c.r === 11 ? star : c.r === 13 ? CROWN : diadem, 281, 362, 112);
+        suit(g, c.s, 281, 478, 56);
+      } else suit(g, c.s, 284, 408, 190);
     }),
   );
 const backTex = () =>

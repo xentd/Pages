@@ -9,12 +9,15 @@ import { allowDeposit, spend } from './safer.mjs';
 import { confirm } from './auth.mjs';
 import { walletOf } from './play.mjs';
 import { tell } from './live.mjs';
+import { notify } from './notices.mjs';
 import { sandbox, simulatePayment } from './sandbox.mjs';
 import { PAY_MAX as MAX, PAY_MIN as MIN, coinById, netOf } from '../js/core/coins.js';
 
 /** Providers that can be used. Live ones would be added here, after the compliance gate has been cleared and removed. */
 const PROVIDERS = { sandbox };
 const now = () => Date.now();
+const goodKey = k => (typeof k === 'string' && /^[\w-]{8,40}$/.test(k)) || refuse(400, 'Bad request');
+const already = (u, b) => q('SELECT id FROM payments WHERE user=? AND key=?').get(u.id, b.key)?.id;
 const show = p => ({
   code: p.code,
   way: p.way,
@@ -52,11 +55,19 @@ function step(p, state, detail = {}, more = {}) {
 }
 const announce = id => {
   const p = byId(id);
+  if (['done', 'failed', 'refused'].includes(p.state))
+    notify(p.user, 'payment', {
+      way: p.way,
+      state: p.state,
+      coin: p.asset,
+      amount: p.settled || p.amount,
+      code: p.code,
+    });
   tell('payment', { ...show(p), wallet: walletOf(p.user) }, p.user);
 };
 const read = (u, b) => {
   limit('pay' + u.id, 12, 6e4);
-  if (!/^[\w-]{8,40}$/.test(b.key || '')) refuse(400, 'Bad request');
+  goodKey(b.key);
   if (!Number.isInteger(b.amount) || b.amount < MIN || b.amount > MAX) refuse(400, 'Amounts are $10 to $50,000');
   return coinById[String(b.coin).toLowerCase()]?.sym || refuse(400, 'Choose a coin');
 };
@@ -130,6 +141,9 @@ export async function withdraw(u, b) {
   const address = String(b.address || '').trim();
   if (!sandbox.addressOk(address))
     refuse(400, 'This is the sandbox, so only addresses that start with SANDBOX- are accepted. Never enter a real one');
+  // a dropped connection makes the page ask again, and by then the two-step code has been used
+  const before = already(u, b);
+  if (before) return { payment: show(byId(before)), wallet: walletOf(u.id) };
   await confirm(u, b);
   const id = atomic(() => {
     const again = q('SELECT id FROM payments WHERE user=? AND key=?').get(u.id, b.key);
@@ -144,9 +158,11 @@ export async function withdraw(u, b) {
     const why =
       b.amount > config.reviewOver
         ? 'Large withdrawal'
-        : wagered < paidIn / 2
-          ? 'Paid in and taken out with little play'
-          : null;
+        : u.held_until > now()
+          ? 'Password reset in the last day'
+          : wagered < paidIn / 2
+            ? 'Paid in and taken out with little play'
+            : null;
     const id = Number(
       q(
         "INSERT INTO payments(code,key,user,way,book,asset,amount,provider,address,state,reason,made,updated,net) VALUES(?,?,?,'out','test',?,?,?,?,?,?,?,?,?)",
@@ -190,13 +206,15 @@ function giveBack(p, state, reason) {
 /** Moves money between the balance a player bets from and their vault. Taking it back out needs the password. */
 export async function vault(u, b) {
   const asset = coinById[String(b.coin).toLowerCase()]?.sym || refuse(400, 'Choose a coin');
-  if (!/^[\w-]{8,40}$/.test(b.key || '')) refuse(400, 'Bad request');
+  goodKey(b.key);
   if (!Number.isSafeInteger(b.amount) || b.amount < 1) refuse(400, 'Enter an amount');
   const putIn = b.way === 'in';
+  const ref = `${u.id}:${b.key}`;
+  const moved = () => q("SELECT 1 FROM transfers WHERE kind IN ('vault in','vault out') AND ref=?").get(ref);
+  if (moved()) return { wallet: walletOf(u.id) };
   if (!putIn) await confirm(u, b);
   atomic(() => {
-    const ref = `${u.id}:${b.key}`;
-    if (q("SELECT 1 FROM transfers WHERE kind IN ('vault in','vault out') AND ref=?").get(ref)) return;
+    if (moved()) return;
     const cash = account(u.id, 'test', asset);
     const safe = account(u.id, 'test', asset, 'cash', VAULT);
     const [from, to] = putIn ? [cash, safe] : [safe, cash];
@@ -228,11 +246,19 @@ export function review(admin, { code, ok, reason }) {
 /** Acts on a provider's message. Each one counts once, however many times it's sent, and in whatever order. */
 export function webhook(name, headers, raw) {
   const provider = Object.hasOwn(PROVIDERS, name) ? PROVIDERS[name] : refuse(404, 'Not found');
-  const e = provider.readWebhook(headers, raw) || refuse(401, 'Bad signature');
+  apply(name, provider.readWebhook(headers, raw) || refuse(401, 'Bad signature'));
+}
+function apply(name, e) {
   const id = atomic(() => {
     if (!q('INSERT OR IGNORE INTO webhooks VALUES(?,?,?)').run(name, String(e.id), now()).changes) return null;
-    const p = q('SELECT * FROM payments WHERE provider=? AND provider_ref=?').get(name, String(e.ref));
+    let p = q('SELECT * FROM payments WHERE provider=? AND provider_ref=?').get(name, String(e.ref));
     if (!p || p.asset !== e.asset || !Number.isSafeInteger(e.amount) || e.amount < 1) refuse(400, 'Unknown payment');
+    // More coins sent to an address that has already been paid are a new deposit, and still the player's. It has to be a
+    // different transaction, though: the same one reported again, under any message number, is worth nothing.
+    if (p.way === 'in' && p.state === 'done' && e.type === 'deposit.confirmed') {
+      if (!e.tx || !p.tx || q('SELECT 1 FROM payments WHERE provider=? AND tx=?').get(name, String(e.tx))) return null;
+      p = another(p, e);
+    }
     if (
       e.type === 'deposit.seen' &&
       p.way === 'in' &&
@@ -251,7 +277,12 @@ export function webhook(name, headers, raw) {
         [account(HOUSE, 'test', p.asset, 'clearing'), -e.amount],
       ]);
       spend(p.user, { deposit: e.amount });
-      step(p, 'done', { amount: e.amount }, { settled: e.amount, conf: p.need });
+      step(
+        p,
+        'done',
+        { amount: e.amount, tx: e.tx },
+        { settled: e.amount, conf: p.need, tx: e.tx ? String(e.tx) : null },
+      );
       audit(0, p.user, 'deposit credited', { code: p.code, amount: e.amount });
     } else if (e.type === 'payout.sent' && p.state === 'sending') {
       post('withdrawal sent', p.user, p.code, [
@@ -268,6 +299,49 @@ export function webhook(name, headers, raw) {
   });
   if (id) announce(id);
 }
+function another(p, e) {
+  const code = newCode(12);
+  const id = q(
+    "INSERT INTO payments(code,key,user,way,book,asset,amount,provider,provider_ref,address,state,made,updated,net,tag,need,anyway) VALUES(?,?,?,'in','test',?,?,?,?,?,'confirming',?,?,?,?,?,1)",
+  ).run(
+    code,
+    'again-' + code,
+    p.user,
+    p.asset,
+    e.amount,
+    p.provider,
+    `${p.provider_ref}#${code}`,
+    p.address,
+    now(),
+    now(),
+    p.net,
+    p.tag,
+    p.need,
+  ).lastInsertRowid;
+  step(byId(id), 'confirming', { again: p.code });
+  return byId(id);
+}
+/** Messages get lost. Anything that has sat still for two minutes is looked up at the provider, and whatever was missed is
+    acted on exactly as if the message had arrived. */
+export async function chase(after = 12e4) {
+  const late = q(
+    "SELECT * FROM payments WHERE state IN ('waiting','confirming','sending') AND updated<? AND provider_ref IS NOT NULL ORDER BY COALESCE(chased,0) LIMIT 50",
+  ).all(now() - after);
+  for (const p of late) {
+    q('UPDATE payments SET chased=? WHERE id=?').run(now(), p.id);
+    const e = await PROVIDERS[p.provider].lookup(p.provider_ref);
+    if (!e || q('SELECT 1 FROM webhooks WHERE provider=? AND event=?').get(p.provider, e.id)) continue;
+    audit(0, p.user, 'missed payment message recovered', { code: p.code, type: e.type });
+    apply(p.provider, e);
+  }
+}
+/** Payments that should have finished by now, for a person to look at. */
+export const stuck = () =>
+  q(
+    "SELECT p.*, u.name FROM payments p JOIN users u ON u.id=p.user WHERE p.state IN ('confirming','sending') AND p.updated<? ORDER BY p.id LIMIT 50",
+  )
+    .all(now() - 18e5)
+    .map(p => ({ ...show(p), name: p.name }));
 export function expireOld() {
   for (const p of q("SELECT * FROM payments WHERE state='waiting' AND until<?").all(now()))
     atomic(() => step(p, 'expired'));

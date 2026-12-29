@@ -16,7 +16,8 @@ import * as live from './live.mjs';
 import * as tables from './tables.mjs';
 import { recordEvidence } from './compliance.mjs';
 import { tick as sandboxTick } from './sandbox.mjs';
-import { checkBooks, quickCheck, running } from './status.mjs';
+import { checkBooks, checkQuietly, quickCheck, running, status } from './status.mjs';
+import * as notices from './notices.mjs';
 import { serve } from './static.mjs';
 import { limit, Refusal, refuse } from './util.mjs';
 
@@ -29,7 +30,7 @@ const done =
   async (...a) => (await f(...a), {});
 
 const GET = {
-  health: [any, () => ({ ok: quickCheck(), online: live.online() })],
+  health: [any, () => ({ ok: quickCheck(), paused: !!status.frozen, online: live.online(), version: config.version })],
   start: [
     any,
     c => ({
@@ -40,6 +41,8 @@ const GET = {
     }),
   ],
   feed: [any, () => play.feed()],
+  popular: [any, () => play.popular()],
+  notices: [player, c => notices.list(c.user.id)],
   table: [any, c => tables.table(c)],
   tables: [any, c => tables.glance(c)],
   chat: [any, () => ({ list: social.messages(), online: live.online() })],
@@ -58,6 +61,8 @@ const GET = {
 const POST = {
   signup: [any, async c => signedIn(await auth.signup(c.body, c.ip, c.agent))],
   login: [any, async c => signedIn(await auth.login(c.body, c.ip, c.agent))],
+  reset: [any, async c => signedIn(await auth.useReset(c.body, c.ip, c.agent))],
+  'notices/seen': [player, done(c => notices.seen(c.user.id))],
   logout: [player, c => (auth.signOut(c.user, c.body.id), c.body.id ? {} : { token: '' })],
   password: [player, done(c => auth.changePassword(c.user, c.body))],
   'two/start': [player, c => auth.startTwoStep(c.user)],
@@ -88,8 +93,9 @@ const POST = {
   moderate: ['moderator', done(c => social.moderate(c.user, c.body))],
   'admin/invite': ['admin', c => admin.invite(c.user)],
   'admin/person': ['admin', done(c => admin.setPerson(c.user, c.body))],
+  'admin/reset': ['admin', c => admin.resetFor(c.user, c.body)],
   'admin/review': ['admin', done(c => (running(), pay.review(c.user, c.body)))],
-  'admin/check': ['admin', () => checkBooks()],
+  'admin/check': ['admin', () => checkQuietly()],
   'admin/backup': ['admin', c => admin.backupNow(c.user.id)],
   'admin/gate': ['owner', done(c => recordEvidence(c.user, c.body))],
 };
@@ -113,6 +119,19 @@ const first = v =>
   String(v || '')
     .split(',')[0]
     .trim();
+
+/** Who is asking. A visitor can send any header they like, so only what the host's own proxy wrote is believed. */
+function visitor(req) {
+  const direct = req.socket.remoteAddress || '?';
+  if (!config.proxy) return direct;
+  if (config.ipHeader) return String(req.headers[config.ipHeader] || '').trim() || direct;
+  return (
+    String(req.headers['x-forwarded-for'] || '')
+      .split(',')
+      .at(-1)
+      .trim() || direct
+  );
+}
 
 function readBody(req) {
   return new Promise((ok, no) => {
@@ -156,10 +175,7 @@ const server = http.createServer(async (req, res) => {
     } catch {
       refuse(400, 'Bad request');
     }
-    const ip =
-      (config.proxy && (first(req.headers['x-real-ip']) || first(req.headers['x-forwarded-for']))) ||
-      req.socket.remoteAddress ||
-      '?';
+    const ip = visitor(req);
     limit('ip' + ip, 1500, 6e4);
     if (!url.pathname.startsWith('/api/')) {
       if ((req.method === 'GET' || req.method === 'HEAD') && serve(req, res, url.pathname, head)) return;
@@ -257,9 +273,11 @@ const every = (ms, f) =>
 every(1000, () => (play.sweep(), sandboxTick()));
 every(200, tables.tick);
 every(6e4, pay.expireOld);
-every(36e5, () => (checkBooks(), db.prepare('DELETE FROM sessions WHERE until<?').run(Date.now())));
+every(6e4, pay.chase);
+every(36e5, checkQuietly);
+every(36e5, () => db.prepare('DELETE FROM sessions WHERE until<?').run(Date.now()));
 every(6e5, () => Date.now() - admin.lastBackup() > 864e5 && admin.backupNow());
-server.listen(config.port, () => {
+server.listen({ port: config.port, backlog: 4096 }, () => {
   audit(0, null, 'server started', { node: process.version });
   console.log(`Vanta is running on http://localhost:${server.address().port}`);
   if (setup) console.log(`No owner yet. Open the site, choose New account, and use this code: ${setup}`);

@@ -6,7 +6,8 @@ import { config } from './config.mjs';
 import { code as newCode, refuse, sha } from './util.mjs';
 import { backup, list } from './backup.mjs';
 import { gate } from './compliance.mjs';
-import { reviewList } from './payments.mjs';
+import { reviewList, stuck } from './payments.mjs';
+import { copyOut, offsiteStatus } from './offsite.mjs';
 import { status } from './status.mjs';
 import { online } from './live.mjs';
 import { used } from './safer.mjs';
@@ -32,7 +33,9 @@ export function dashboard() {
     ).all(),
     status,
     reviews: reviewList(),
+    stuck: stuck(),
     backups: list(BACKUPS),
+    offsite: offsiteStatus(),
     gate: gate(),
     invites: q(
       'SELECT i.made, i.until, u.name used FROM invites i LEFT JOIN users u ON u.id=i.used_by ORDER BY i.made DESC LIMIT 20',
@@ -65,6 +68,29 @@ export function invite(u) {
   audit(u.id, null, 'invite made', { until });
   return { code, until };
 }
+/** A one-time code that lets a player choose a new password. Whoever gives it out has to be sure who they're talking to. */
+export function resetFor(u, { id, two }) {
+  const p =
+    q("SELECT * FROM users WHERE id=? AND role<>'house' AND status='active'").get(Number(id) || -1) ||
+    refuse(404, 'No such player');
+  if (p.id === u.id || p.role === 'owner' || (p.role === 'admin' && u.role !== 'owner'))
+    refuse(403, 'You can’t change that account');
+  const code = newCode(12);
+  const until = Date.now() + 864e5;
+  atomic(() => {
+    q('DELETE FROM resets WHERE user=? AND used IS NULL').run(p.id);
+    q('INSERT INTO resets(hash,user,by,made,until,two) VALUES(?,?,?,?,?,?)').run(
+      sha(code),
+      p.id,
+      u.id,
+      Date.now(),
+      until,
+      two === true ? 1 : 0,
+    );
+    audit(u.id, p.id, 'reset code made', { two: two === true });
+  });
+  return { code, until, name: p.name };
+}
 export function setPerson(u, { id, role, state }) {
   const p =
     q("SELECT * FROM users WHERE id=? AND role<>'house' AND status<>'closed'").get(Number(id) || -1) ||
@@ -89,6 +115,7 @@ export function setPerson(u, { id, role, state }) {
 export async function backupNow(by = 0) {
   const b = await backup(db, BACKUPS, config.backupsKept);
   audit(by, null, 'backup made', { name: b.name, sha256: b.sha256 });
+  if (config.offsite) b.offsite = await copyOut(join(BACKUPS, b.name));
   return b;
 }
 export const lastBackup = () => list(BACKUPS)[0]?.t || 0;

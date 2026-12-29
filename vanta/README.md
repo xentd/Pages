@@ -18,7 +18,7 @@ To put it online, see [`server/README.md`](server/README.md).
 
 ### Without a server
 
-The same files also work as a plain website, which is how GitHub Pages shows it. Every game plays by the same rules, and the wallet, history and limits are kept in that browser. That copy is a demo: anyone can edit what their own browser has saved.
+The same files also work as a plain website, which is how GitHub Pages shows it. Every game plays by the same rules, and the wallet, history and limits are kept in that browser. That copy is a demo, and its menu says so: anyone can edit what their own browser has saved. When the server is hosted, one line in `js/config.js` turns this copy into its front door. [`server/README.md`](server/README.md) explains why the two are kept apart.
 
 ## What's in it
 
@@ -32,7 +32,8 @@ The same files also work as a plain website, which is how GitHub Pages shows it.
 | **Safer play** | Deposit, loss and spending limits, reminders, breaks and self-exclusion, all enforced by the server |
 | **VIP** | Eight ranks, a daily drop, rakeback and weekly challenges |
 | **Together** | Live bets, chat and a weekly race. Everything shown was really done by a real account |
-| **Console** | House results, withdrawals to check, players, invites, backups, the audit log and the live-money checklist |
+| **Notifications** | Payments, ranks, challenges, new sign-ins and password changes |
+| **Console** | House results, withdrawals to check, late payments, players, password resets, invites, backups, the audit log and the live-money checklist |
 
 ## How it's laid out
 
@@ -61,6 +62,6 @@ npm test
 
 [`docs/TESTING.md`](docs/TESTING.md) lists what is tested, what isn't, and what only an outside test house can settle.
 
-The dealers, slot symbols and the scenes behind the games were drawn with [Z-Image Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo), and the dealers' voices with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M). Both are Apache 2.0. Their films were made from those pictures and voices with [JoyVASA](https://github.com/jdh-algo/JoyVASA) and [LivePortrait](https://github.com/KwaiVGI/LivePortrait), both MIT. The dealers aren't real people, and every table that shows one says so.
+The dealers, game covers, slot symbols and the scenes behind the games were drawn with [Z-Image Turbo](https://huggingface.co/Tongyi-MAI/Z-Image-Turbo), and the dealers' voices with [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M). Both are Apache 2.0. Their films were made from those pictures and voices with [JoyVASA](https://github.com/jdh-algo/JoyVASA) and [LivePortrait](https://github.com/KwaiVGI/LivePortrait), both MIT. The dealers aren't real people, and every table that shows one says so.
 
 Fonts and libraries: [Archivo](https://github.com/Omnibus-Type/Archivo) (SIL Open Font License) and [three.js](https://threejs.org) r188, trimmed to what Vanta uses (MIT).

@@ -1,27 +1,27 @@
 import { api } from './api.js';
 import { live } from './live.js';
 import { store } from './store.js';
-import { $, h, fill, icon, money, usd, times, val, calm, seg } from './ui.js';
+import { $, h, fill, icon, money, usd, times, val, seg } from './ui.js';
 import { GAMES, LIVE, TABLES, CATS, byId } from './games/index.js';
 import * as D from './dialogs.js';
 import { rank, challenges } from './vip.js';
 import { span } from './rewards.js';
 import { account, social } from './social.js';
-import { START } from './core/coins.js';
+import { RANKS } from './core/rewards.js';
 import { liveRoom, moving } from './livecards.js';
 
 const pic = (n, o = {}) => h('img.pic', { src: `img/${n}.webp`, alt: '', decoding: 'async', ...o });
 /** A game card: the game's own picture, with its name in live text. */
 export const tile = (g, o = {}) =>
   h(
-    'a.tile' + (o.big ? '.big' : ''),
-    { href: '#/' + g.id, style: `--c:${g.glow}` },
+    'a.tile',
+    { href: '#/' + g.id, style: `--c:${g.cover};--rim:${g.glow}` },
     pic('k-' + g.id, { loading: o.lazy ? 'lazy' : 'eager' }),
     store.state.favs.includes(g.id)
       ? h('span.flag.fav', { title: 'Favourite' }, icon('starred'))
       : g.fresh && h('span.flag', 'New'),
-    h('div.cap', h('b', g.name), h('small', o.big ? g.line : `${g.rtp} return`)),
-    o.big ? h('span.btn.white', icon('play'), 'Play') : h('span.go-i', icon('play')),
+    h('div.cap', h('b', g.name), h('small', `${g.rtp} return`)),
+    h('span.go-i', icon('play')),
   );
 const table = t =>
   h(
@@ -31,139 +31,84 @@ const table = t =>
     h('div', h('b', t.name), h('span', `${usd(t.min)} to ${usd(t.max)}`), h('small', t.note)),
   );
 
-const WORDS = { 18: 'Eighteen', 20: 'Twenty', 21: 'Twenty-one', 22: 'Twenty-two' };
-/** A banner picture that waits its turn, so the first screen has the connection to itself. */
-const later = n => {
-  const el = h('img.pic', { alt: '', decoding: 'async' });
-  setTimeout(() => (el.src = `img/${n}.webp`), 1500);
-  return el;
-};
-/** The front banner. It moves on by itself, and stops for good once someone picks a slide. */
-function hero() {
-  const surprise = () => {
-      location.hash = '#/' + GAMES[(Math.random() * GAMES.length) | 0].id;
-    },
-    S = [
+/** The three banners at the top. [picture, colour, tint of the first line, two lines, words, button, where it goes] */
+function banners() {
+  const drop = store.ready && !store.dailyIn();
+  const card = ([art, c, ink, [one, two], text, act, to], i) =>
+    h(
+      typeof to === 'string' ? 'a.ban' : 'button.ban',
+      { style: `--c:${c};--ink2:${ink}`, ...(typeof to === 'string' ? { href: to } : { type: 'button', onclick: to }) },
+      i ? pic(art) : moving('vid/elena/hero.mp4', pic(art, { fetchpriority: 'high' })),
+      h('span.ban-t', h('strong', h('em', one), two), h('span', text), h('span.btn.white', act)),
+    );
+  return h(
+    'section.bans',
+    { 'aria-label': 'Featured' },
+    [
       [
         'hero-live',
-        '#14161d',
-        'h1',
-        'Take a seat at a live table',
-        'Roulette and baccarat against the clock, with a virtual dealer who calls every round.',
-        [h('a.btn.white.tall', { href: '#/live/roulette' }, 'Join Elena’s table')],
+        '#4a0c18',
+        '#ffb8a3',
+        ['Live tables', 'Take a seat'],
+        'Four virtual dealers, and a new round every half a minute.',
+        'Play live',
+        '#/live',
+      ],
+      [
+        'p-gift',
+        '#0c2a8f',
+        '#ffd54a',
+        ['Daily drop', drop ? `${usd(rank().daily)} ready` : 'Free funds'],
+        store.ready && !drop
+          ? `Your next one is in ${span(store.dailyIn())}.`
+          : 'Collect it once a day. It grows with your rank.',
+        !store.ready ? 'Sign in' : drop ? 'Claim it' : 'Open wallet',
+        () => (store.ready ? D.wallet() : account()),
       ],
       [
         'hero-wyrm',
-        '#0b2219',
-        'h2',
-        'Wake the dragon',
-        'Up to 117,649 ways, and free spins where the multiplier never comes down.',
-        [h('a.btn.white.tall', { href: '#/wyrm' }, 'Play Wyrmhold')],
+        '#063d26',
+        '#8dffb9',
+        ['Wake the', 'dragon'],
+        'Up to 117,649 ways, and a multiplier that only climbs.',
+        'Play Wyrmhold',
+        '#/wyrm',
       ],
-      [
-        'hero-fox',
-        '#24103a',
-        'h2',
-        'Ride out the storm',
-        'Every square that wins twice starts to multiply, all the way up to 128×.',
-        [h('a.btn.white.tall', { href: '#/fox' }, 'Play Fox Storm')],
-      ],
-      [
-        'hero-rush',
-        '#2c1409',
-        'h2',
-        'Hold the train',
-        'Lock the strongboxes, collect the board and fill it for the Grand.',
-        [h('a.btn.white.tall', { href: '#/rush' }, 'Play Iron Rush')],
-      ],
-      [
-        'hero',
-        '#a3122c',
-        'h2',
-        `${WORDS[GAMES.length] || GAMES.length} games. All ours.`,
-        store.online
-          ? 'Every result decided by the server, and every bet yours to check.'
-          : `Start with ${usd(START)} in demo coins. No sign-up and no deposit.`,
-        [
-          store.ready
-            ? h('a.btn.white.tall', { href: '#/blackjack' }, 'Play now')
-            : h('button.btn.white.tall', { type: 'button', onclick: () => account('signup') }, 'Create account'),
-          h('button.btn.glass.tall', { type: 'button', onclick: surprise }, 'Surprise me'),
-        ],
-      ],
-      [
-        'hero-heist',
-        '#1d2230',
-        'h2',
-        'Get past the lasers',
-        'Every gate in Heist pays more than the last. Get out before one catches you.',
-        [h('a.btn.white.tall', { href: '#/heist' }, 'Play Heist')],
-      ],
-    ];
-  let at = 0,
-    timer = 0,
-    held = false;
-  const slides = S.map(([img, c, tag, title, text, acts], i) =>
-      h(
-        'div.slide',
-        { style: `--c:${c}`, role: 'group', 'aria-label': `${i + 1} of ${S.length}` },
-        i ? later(img) : moving('vid/elena/hero.mp4', pic(img, { fetchpriority: 'high' })),
-        h('div.hero-t', h(tag, title), h('p', text), h('div.row', acts)),
-      ),
-    ),
-    dots = h(
-      'div.dots',
-      S.map((s, i) =>
-        h('button', {
-          type: 'button',
-          'aria-label': `Show ${s[3]}`,
-          onclick: () => {
-            held = true;
-            show(i);
-          },
-        }),
-      ),
-    );
-  const show = i => {
-      at = (i + S.length) % S.length;
-      slides.forEach((s, k) => {
-        s.classList.toggle('on', k === at);
-        s.inert = k !== at;
-      });
-      [...dots.children].forEach((d, k) => {
-        d.classList.toggle('on', k === at);
-        d.setAttribute('aria-current', k === at);
-      });
-    },
-    el = h('section.hero', { 'aria-label': 'Featured' }, slides, dots);
-  show(0);
-  timer = setInterval(() => {
-    if (!held && !calm() && !document.hidden && !el.matches(':hover,:focus-within')) show(at + 1);
-  }, 7000);
-  let x0 = null;
-  el.addEventListener(
-    'touchstart',
-    e => {
-      x0 = e.touches[0].clientX;
-    },
-    { passive: true },
+    ].map(card),
   );
-  el.addEventListener(
-    'touchend',
-    e => {
-      const d = e.changedTouches[0].clientX - (x0 ?? 0);
-      if (x0 != null && Math.abs(d) > 45) {
-        held = true;
-        show(at + (d < 0 ? 1 : -1));
-      }
-      x0 = null;
-    },
-    { passive: true },
-  );
-  return [el, () => clearInterval(timer)];
 }
 
-export function shelf(title, ic, kind, items, grid) {
+/** Where the player stands, and what every rank gives. */
+function vipBand() {
+  const r = rank();
+  return h(
+    'section.vipband',
+    { 'aria-label': 'VIP ranks' },
+    h(
+      'div.standing',
+      h('img.medal', { src: `img/rank-${r.id}.webp`, alt: '' }),
+      h('div', h('small', store.ready ? 'Your rank' : 'Starting rank'), h('h2', r.name)),
+      h('div.bar', h('i', { style: `width:${Math.max(2, r.part * 100)}%` })),
+      h('p', r.next ? `${usd(Math.ceil(r.left))} more in bets to reach ${r.next.name}` : 'You’ve reached the top rank'),
+      h('a.btn.white', { href: '#/rewards' }, 'VIP and rewards'),
+    ),
+    h(
+      'ol.rungs',
+      { tabindex: 0, 'aria-label': 'What each rank gives' },
+      RANKS.map((x, i) =>
+        h(
+          'li' + (i === r.i ? '.on' : i < r.i ? '.done' : ''),
+          h('img', { src: `img/rank-${x.id}.webp`, alt: '', loading: 'lazy' }),
+          h('b', x.name),
+          h('span', `${usd(x.daily / 100)} a day`),
+          h('small', `${x.rake}% rakeback`),
+        ),
+      ),
+    ),
+  );
+}
+
+export function shelf(title, ic, kind, items, grid, all) {
   const track = h(`div.track.${kind}${grid ? '.wrapgrid' : ''}`, items),
     arrow = (dir, label) =>
       h(
@@ -189,7 +134,13 @@ export function shelf(title, ic, kind, items, grid) {
   }
   return h(
     'section.shelf',
-    h('div.shelf-h', h('h2', title), typeof grid === 'string' && h('span.tag', grid), arrows),
+    h(
+      'div.shelf-h',
+      h('h2', icon(ic), title),
+      typeof grid === 'string' && h('span.tag', grid),
+      all && h('a.btn.all', { href: '#/' + all, 'aria-label': `View all: ${title}` }, 'View all'),
+      arrows,
+    ),
     track,
   );
 }
@@ -383,9 +334,10 @@ export function lobby(tab = 'lobby') {
             : h('button.btn.white', { type: 'button', onclick: to }, cta),
         ),
       );
-  const side = () =>
+  const deals = () =>
     h(
-      'div.duos',
+      'section.deals',
+      { 'aria-label': 'Offers' },
       social.on
         ? promo(
             'p-cup',
@@ -395,22 +347,18 @@ export function lobby(tab = 'lobby') {
             '#/race',
           )
         : promo(
-            'p-target',
-            'Challenges',
-            left ? `${left} goals this week, up to $6,000 each` : 'All done. New ones arrive on Monday',
-            'See goals',
-            '#/rewards',
+            'p-shield',
+            'Check any result',
+            'Every bet is provably fair. See how, and test one.',
+            'How it works',
+            () => D.fairness(),
           ),
       promo(
-        'p-gift',
-        'Daily drop',
-        !store.ready
-          ? 'Free funds every day, and more as you rank up'
-          : store.dailyIn()
-            ? `Next one in ${span(store.dailyIn())}`
-            : `${usd(rank().daily)} is ready to claim`,
-        !store.ready ? 'Sign in' : store.dailyIn() ? 'Open wallet' : 'Claim',
-        () => (store.ready ? D.wallet() : account()),
+        'p-target',
+        'Challenges',
+        left ? `${left} goals this week, up to $6,000 each` : 'All done. New ones arrive on Monday',
+        'See goals',
+        '#/rewards',
       ),
     );
   const input = h('input', {
@@ -421,41 +369,62 @@ export function lobby(tab = 'lobby') {
     }),
     shelves = h('div.shelves'),
     pills = h('nav.cats', { 'aria-label': 'Categories' });
+  // Counted by a server from real bets. The demo has nobody to count, so it doesn't pretend
+  let picks = [];
   const paint = () => {
     const q = input.value.trim().toLowerCase(),
       has = x => x.name.toLowerCase().includes(q),
       g = GAMES.filter(
         x =>
           has(x) &&
-          !(x.slot && !q && tab === 'lobby') && // slots have their own shelf there
           (tab === 'lobby' ||
-            tab === 'originals' ||
+            (tab === 'originals' && !x.slot) ||
             q ||
             (tab === 'new' ? x.fresh : tab === 'favs' ? store.state.favs.includes(x.id) : x.cat === tab)),
       ),
       t = TABLES.filter(has),
       l = LIVE.filter(has),
       home = tab === 'lobby' && !q,
-      recent = [...new Set(store.state.rounds.map(r => r.g))].slice(0, 10).map(id => byId[id]);
+      yours = [...new Set([...store.state.favs, ...store.state.rounds.map(r => r.g)])].slice(0, 12).map(id => byId[id]);
     fill(
       shelves,
       home &&
-        recent.length > 2 &&
+        yours.length > 2 &&
         shelf(
-          'Jump back in',
+          'Your games',
           'clock',
           'games',
-          recent.map(x => tile(x)),
+          yours.map(x => tile(x)),
         ),
       home
         ? [
             shelf(
+              'Vanta Originals',
+              'vanta',
+              'games',
+              GAMES.filter(x => !x.slot).map((x, i) => tile(x, { lazy: i > 7 })),
+              null,
+              'originals',
+            ),
+            shelf(
               'Slots',
               'reels',
               'games.big6',
-              GAMES.filter(x => x.slot).map(x => tile(x)),
+              GAMES.filter(x => x.slot).map(x => tile(x, { lazy: true })),
+              null,
+              'slots',
             ),
-            shelf('Live tables', 'cam', 'rooms.lives', l.map(liveRoom)),
+            shelf('Live tables', 'cam', 'rooms.lives', l.map(liveRoom), null, 'live'),
+            picks.length > 0 &&
+              shelf(
+                'Popular this week',
+                'flame',
+                'games',
+                picks.map(x => tile(x, { lazy: true })),
+              ),
+            deals(),
+            vipBand(),
+            shelf('Tables', 'table', 'rooms', t.map(table), null, 'tables'),
           ]
         : (tab === 'live' || q) && l.length > 0 && shelf('Live tables', 'cam', 'rooms.lives', l.map(liveRoom), true),
       tab === 'live' &&
@@ -478,42 +447,22 @@ export function lobby(tab = 'lobby') {
           ),
           shelf('Tables at your own pace', 'table', 'rooms', t.map(table)),
         ],
-      tab !== 'tables' &&
+      !home &&
+        tab !== 'tables' &&
         g.length > 0 &&
         h(
           'section.shelf',
           h(
             'div.shelf-h',
-            h('h2', home ? 'Vanta Originals' : q ? 'Results' : CATS.find(c => c[0] === tab)?.[2] || 'Games'),
+            h('h2', q ? 'Results' : CATS.find(c => c[0] === tab)?.[2] || 'Vanta Originals'),
             h('span.tag', `${g.length} ${g.length === 1 ? 'game' : 'games'}`),
           ),
           h(
-            'div.bento' + (home ? '.full' : ''),
-            g.map((x, i) => tile(x, { big: home && !i, lazy: i > 6 })),
+            'div.bento',
+            g.map(x => tile(x, { lazy: true })),
           ),
         ),
-      home &&
-        h(
-          'section.shelf',
-          h(
-            'div.strip',
-            promo(
-              'p-deck',
-              'Rank up, get more',
-              'Bronze to Onyx. Every rank raises your daily drop and your rakeback.',
-              'See ranks',
-              '#/rewards',
-            ),
-            promo(
-              'p-shield',
-              'Check any result',
-              'Every bet is provably fair, and you can verify it yourself.',
-              'How it works',
-              () => D.fairness(),
-            ),
-          ),
-        ),
-      (home || tab === 'tables' || q) && t.length > 0 && shelf('Tables', 'table', 'rooms', t.map(table), !home),
+      !home && (tab === 'tables' || q) && t.length > 0 && shelf('Tables', 'table', 'rooms', t.map(table), true),
       !g.length &&
         !t.length &&
         !(l.length && (tab === 'live' || q)) &&
@@ -545,14 +494,24 @@ export function lobby(tab = 'lobby') {
     const on = pills.querySelector('.on');
     if (on) pills.scrollLeft = on.offsetLeft - (pills.clientWidth - on.offsetWidth) / 2;
   };
+  if (store.online)
+    store.popular().then(
+      x => {
+        if (x.list.length < 6 || !input.isConnected) return;
+        picks = x.list.slice(0, 12).map(p => byId[p.game]);
+        paint();
+      },
+      () => {},
+    );
   input.addEventListener('input', paint);
   const [b, off] = bets(),
     [w, off2] = wins(),
     top = tab === 'lobby',
-    [banner, off3] = top ? hero() : [];
+    banner = top && banners();
   $('#main').append(
     ...[
-      top && h('div.top-row', banner, side()),
+      top && h('h1.sr', 'Vanta Casino'),
+      top && banner,
       top && unfinished(),
       top && w,
       h('div.finder', pills, h('div.search', icon('search'), input, h('kbd', 'Ctrl K'))),
@@ -564,6 +523,5 @@ export function lobby(tab = 'lobby') {
   return () => {
     off();
     off2();
-    off3?.();
   };
 }

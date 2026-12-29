@@ -11,7 +11,8 @@ import { tellBet } from './live.mjs';
 import { check, replay, publicView, RULES, RuleError } from '../js/core/games.js';
 import { liveById, tableById } from '../js/core/catalog.js';
 import { coinById } from '../js/core/coins.js';
-import { rakeback, tasksWon, weekOf } from '../js/core/rewards.js';
+import { rakeback, rankFor, tasksWon, weekOf } from '../js/core/rewards.js';
+import { notify } from './notices.mjs';
 import { POLICY } from '../js/core/safer.js';
 import { SLOTS } from '../js/core/slots.js';
 
@@ -146,8 +147,11 @@ function finish(row, r) {
     rakeback(r.staked, wagered),
     row.user,
   );
+  const rank = rankFor(wagered + r.staked);
+  if (rank.id !== rankFor(wagered).id) notify(row.user, 'rank', { rank: rank.name });
   for (const t of tasksWon(weekOf(now), { game: row.game, stake: r.staked, pay: r.pay }))
-    q('INSERT OR IGNORE INTO tasks(user,week,key) VALUES(?,?,?)').run(row.user, weekOf(now), t.key);
+    if (q('INSERT OR IGNORE INTO tasks(user,week,key) VALUES(?,?,?)').run(row.user, weekOf(now), t.key).changes)
+      notify(row.user, 'task', { key: t.key, week: weekOf(now) });
 }
 /** After the step is saved: let waiting pages know, and add the bet to the live list. */
 function announce(row, r) {
@@ -385,6 +389,19 @@ export const feed = () => ({
     ).all(Date.now() - 864e5),
   ),
 });
+
+let popularAt = 0;
+let popularList = [];
+/** What people have really been playing this week, counted by person first so one busy player can't decide it. */
+export function popular() {
+  if (Date.now() - popularAt > 3e5) {
+    popularAt = Date.now();
+    popularList = q(
+      "SELECT game, COUNT(DISTINCT user) people, COUNT(*) rounds FROM rounds INDEXED BY rounds_recent WHERE state='done' AND book='test' AND ended>? GROUP BY game ORDER BY people DESC, rounds DESC",
+    ).all(Date.now() - 7 * 864e5);
+  }
+  return { list: popularList };
+}
 
 export const RACE_START = 1000000;
 /** Every player starts each week's race with the same credits. They can't be bought, sent or paid out. */

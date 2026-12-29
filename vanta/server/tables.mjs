@@ -12,7 +12,7 @@ import { LIVE as TABLES, TOKEN_BET } from '../js/core/catalog.js';
 const LIVE = TABLES.map(t => ({ ...t, bet: t.bet * config.livePace, play: t.play * config.livePace }));
 const liveById = Object.fromEntries(LIVE.map(t => [t.id, t]));
 const PATIENCE = 45000; // a table closes this long after the last person leaves
-const PAST = 24;
+const PAST = 60;
 const seats = Object.fromEntries(LIVE.map(t => [t.id, new Map()])); // who is watching, and when they last looked
 const current = id => q('SELECT * FROM live WHERE tbl=? ORDER BY no DESC LIMIT 1').get(id);
 const looked = new Map(); // people in the lobby with the table cards on screen, who keep the rounds turning too

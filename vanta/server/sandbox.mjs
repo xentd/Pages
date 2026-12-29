@@ -44,6 +44,11 @@ export const sandbox = {
     if (!timingSafeEqual(Buffer.from(hmacHex(SECRET, `${m[1]}.${raw}`)), Buffer.from(m[2]))) return null;
     return JSON.parse(raw);
   },
+  /** What the provider's own records say, as the message it should already have sent. Null while nothing is final. */
+  lookup(ref) {
+    const p = q("SELECT * FROM sandbox WHERE ref=? AND state IN ('done','failed')").get(ref);
+    return p && finalEvent(p);
+  },
   addressOk: a => /^SANDBOX-[A-Za-z0-9-]{4,60}$/.test(a),
 };
 /** Stands in for the player sending the coins. `amount` can differ from what was asked, as it can in real life. */
@@ -57,6 +62,17 @@ export function simulatePayment(ref, amount) {
   );
 }
 
+const finalEvent = p => {
+  const type = p.way === 'in' ? 'deposit.confirmed' : p.state === 'failed' ? 'payout.failed' : 'payout.sent';
+  return {
+    id: `${p.ref}:${type}`,
+    type,
+    ref: p.ref,
+    amount: p.way === 'in' ? p.paid : p.amount,
+    asset: p.asset,
+    tx: `${p.ref}:tx`,
+  };
+};
 async function deliver(event, tries = 0) {
   const raw = JSON.stringify(event);
   const t = Date.now();
@@ -82,6 +98,7 @@ export function tick() {
         ref: p.ref,
         amount: p.way === 'in' ? p.paid : p.amount,
         asset: p.asset,
+        tx: `${p.ref}:tx`,
         ...(conf !== undefined && { conf }),
       });
     if (p.way === 'in' && p.step < p.need) {

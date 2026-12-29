@@ -1,6 +1,6 @@
 import { bjValue } from '../core/engine.js';
 import { Round, advise } from '../core/blackjack.js';
-import { h, cardText, cardName, toggle } from '../ui.js';
+import { h, icon, cardText, cardName, toggle } from '../ui.js';
 import { sfx } from '../sound.js';
 const FELT = { noir: '#2a2e39', emerald: '#0f7a4a', ruby: '#a81f3a', sapphire: '#1f46c2' },
   WORD = { blackjack: 'Blackjack', win: 'Win', push: 'Push', lose: 'Lose', bust: 'Bust' };
@@ -73,7 +73,15 @@ export default {
     );
     const size = n => [1, 1, 0.84, 0.6, 0.45][n],
       X = (i, n) => (i - (n - 1) / 2) * [0, 0, 2.36, 1.62, 1.19][n],
-      spot = (i, n, k, of) => scenes.fan(k, of, X(i, n), PZ + (1 - size(n)) * 0.35, size(n), of > 4 ? 0.34 : 0.46);
+      spot = (i, n, k, of) =>
+        scenes.fan(
+          k,
+          of,
+          X(i, n),
+          PZ + (1 - size(n)) * 0.35,
+          size(n),
+          of > 4 ? 0.34 : of > 2 || n > 2 ? 0.46 : undefined,
+        );
     const points = x => {
       const v = bjValue(x);
       return v.soft && v.total < 21 ? `${v.total - 10} or ${v.total}` : String(v.total);
@@ -242,6 +250,7 @@ export default {
         h(
           'button.btn.play.' + what + (best === what ? '.best' : ''),
           { type: 'button', disabled: busy || !g.can(what), onclick: () => act(what) },
+          icon(what in NAME ? what : 'shield'),
           h('b', text),
           sub && h('small', sub),
         );
