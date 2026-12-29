@@ -39,11 +39,11 @@ let picks = []; // { m, k, p, home, away, t }
 let mode = 'single';
 let each = 5;
 let market = '1x2';
-let league = 'bl1';
+let league = 'pl';
 
 export function footballPage(sub) {
   let gone = false;
-  let tab = sub === 'bets' || sub === 'scores' ? sub : 'matches';
+  let tab = ['bets', 'scores', 'table'].includes(sub) ? sub : 'matches';
   let data = null;
   let sending = false;
   let last = {}; // the key of the slip sent last, used again if nobody knows whether it arrived
@@ -52,15 +52,21 @@ export function footballPage(sub) {
   const bar = h('button.fb-bar', { type: 'button', onclick: () => sheet() });
   const side = h('aside.fb-side', { 'aria-label': 'Bet slip' });
   const wide = matchMedia('(min-width:1100px)');
-  const leagues = seg(Object.entries(LEAGUES), league, v => {
-    league = v;
-    load();
-  });
+  const leagues = seg(
+    Object.entries(LEAGUES),
+    league,
+    v => {
+      league = v;
+      load();
+    },
+    '.fb-leagues',
+  );
   const tabs = seg(
     [
       ['matches', 'Matches'],
       ['bets', 'My bets'],
       ['scores', 'Scores'],
+      ['table', 'Table'],
     ],
     tab,
     v => {
@@ -153,7 +159,7 @@ export function footballPage(sub) {
       ', under the ',
       h('a', { href: 'https://opendatacommons.org/licenses/odbl/', rel: 'noopener', target: '_blank' }, 'ODbL'),
       data?.read ? `, checked at ${clock(data.read)}. ` : '. ',
-      'The prices are Vanta’s own, worked out from this season’s real results. Bets close at kick-off and are paid on the score after 90 minutes. If a match isn’t played within a week, the stake goes back.',
+      'The prices are Vanta’s own, worked out from real results this season and last. They don’t know about injuries or team news. Bets close at kick-off and are paid on the score after 90 minutes. If a match isn’t played within two weeks, the stake goes back.',
     );
   const empty = (title, text, ...more) => h('div.none', h('b', title), text, ...more);
   function paint() {
@@ -178,6 +184,45 @@ export function footballPage(sub) {
           `They come from ${SOURCE.name}, which can’t be reached right now.`,
           h('button.btn', { type: 'button', onclick: () => load() }, 'Try again'),
         ),
+      );
+    if (tab === 'table')
+      return fill(
+        board,
+        h(
+          'table.tbl.fb-table',
+          h('caption', `${LEAGUES[league]} table`),
+          h(
+            'thead',
+            h(
+              'tr',
+              h('th', 'Team'),
+              [
+                ['P', 'Played'],
+                ['W', 'Won', 'opt'],
+                ['D', 'Drawn', 'opt'],
+                ['L', 'Lost', 'opt'],
+                ['GD', 'Goal difference'],
+                ['Pts', 'Points'],
+              ].map(([x, full, opt]) => h('th.n' + (opt ? '.' + opt : ''), h('abbr', { title: full }, x))),
+            ),
+          ),
+          h(
+            'tbody',
+            data.table.map((r, i) =>
+              h(
+                'tr',
+                h('th', { scope: 'row' }, h('i', String(i + 1)), r.name),
+                h('td.n', String(r.p)),
+                h('td.n.opt', String(r.w)),
+                h('td.n.opt', String(r.d)),
+                h('td.n.opt', String(r.l)),
+                h('td.n', (r.gf > r.ga ? '+' : r.gf < r.ga ? '−' : '') + Math.abs(r.gf - r.ga)),
+                h('td.n', h('b', String(r.pts))),
+              ),
+            ),
+          ),
+        ),
+        h('p.fb-note', 'Worked out from the final scores. Points taken off by a league aren’t included.'),
       );
     if (tab === 'scores') {
       const l = data.list.filter(m => m.t <= now).reverse();

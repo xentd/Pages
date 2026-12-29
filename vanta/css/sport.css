@@ -415,6 +415,7 @@
 /* ---- football pages ---- */
 .fb {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 .fb-top {
@@ -431,11 +432,18 @@
 .fb-top img {
   position: absolute;
   inset: 0;
-  z-index: -1;
+  z-index: -2;
   width: 100%;
   height: 100%;
   object-fit: cover;
   object-position: 100% 55%;
+}
+.fb-top::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, #04150e 0%, #04150eb8 34%, #04150e00 62%);
 }
 .fb-top h1 {
   font-size: clamp(30px, 4.4vw, 46px);
@@ -458,6 +466,7 @@
 }
 .fb-cols {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
@@ -823,6 +832,9 @@
     min-height: 150px;
     padding: 16px 18px;
   }
+  .fb-top p {
+    max-width: 17ch;
+  }
   .fb-nav .seg {
     width: 100%;
   }
@@ -847,4 +859,82 @@
   .m-goals {
     grid-auto-columns: 78px;
   }
+}
+
+/* four leagues don't fit across a phone, so the row slides */
+.fb-leagues {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.fb-leagues button {
+  flex: 1 0 auto;
+}
+.fb-table caption {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.fb-table td {
+  border-radius: 0;
+}
+.fb-table abbr {
+  text-decoration: none;
+}
+.fb-table tbody tr {
+  cursor: default;
+}
+.fb-table :is(th, td) {
+  padding-inline: 12px;
+}
+.fb-table tbody :is(th, td) {
+  height: 44px;
+}
+.fb-table tbody th {
+  font-size: 15px;
+  font-weight: 650;
+  color: #fff;
+  border-radius: var(--k) 0 0 var(--k);
+}
+.fb-table tbody tr:nth-child(odd) th {
+  background: var(--s1);
+}
+.fb-table tbody tr:hover th {
+  background: var(--s2);
+}
+.fb-table tbody i {
+  display: inline-block;
+  min-width: 28px;
+  font-style: normal;
+  font-weight: 500;
+  color: var(--mute);
+  font-variant-numeric: tabular-nums;
+}
+/* the next matches, in the lobby */
+.track.games-on {
+  grid-auto-columns: minmax(236px, 23%);
+}
+.next {
+  display: grid;
+  gap: 8px;
+  padding: 14px 16px;
+  border-radius: var(--r);
+  background: var(--s1);
+  color: #fff;
+  text-decoration: none;
+}
+.next.wait {
+  min-height: 102px;
+}
+.next small {
+  font-size: 13.5px;
+  color: var(--mute);
+}
+.next span {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 650;
+  font-size: 15px;
+}
+.next b {
+  font-variant-numeric: tabular-nums;
 }

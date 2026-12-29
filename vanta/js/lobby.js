@@ -75,7 +75,7 @@ function banners() {
         '#06402a',
         '#a8f0c8',
         ['Real football', 'Real scores'],
-        'Bundesliga matches, settled on the final score.',
+        'The Premier League and Bundesliga, settled on the final score.',
         'See the matches',
         '#/football',
       ],
@@ -111,6 +111,45 @@ function vipBand() {
       ),
     ),
   );
+}
+
+/** The next real matches. They're only asked for once somebody scrolls near them, and the row goes away if none come. */
+function nextUp() {
+  const when = t => new Date(t).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  const clock = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const side = (name, p) => h('span', name, h('b', (p / 100).toFixed(2)));
+  const box = shelf(
+    'Premier League',
+    'football',
+    'games-on',
+    Array.from({ length: 4 }, () => h('div.next.wait', { 'aria-hidden': 'true' })),
+    null,
+    'football',
+  );
+  const near = new IntersectionObserver(
+    async ([e]) => {
+      if (!e.isIntersecting) return;
+      near.disconnect();
+      const x = await store.football('pl').catch(() => null);
+      const list = x?.open ? x.list.filter(m => m.odds && m.t > Date.now()).slice(0, 8) : [];
+      if (!list.length) return box.remove();
+      fill(
+        box.querySelector('.track'),
+        list.map(m =>
+          h(
+            'a.next',
+            { href: '#/football' },
+            h('small', `${when(m.t)}, ${clock(m.t)}`),
+            side(m.home, m.odds.h),
+            side(m.away, m.odds.a),
+          ),
+        ),
+      );
+    },
+    { rootMargin: '500px' },
+  );
+  near.observe(box);
+  return box;
 }
 
 export function shelf(title, ic, kind, items, grid, all) {
@@ -420,6 +459,7 @@ export function lobby(tab = 'lobby') {
               'slots',
             ),
             shelf('Live tables', 'cam', 'rooms.lives', dealt, null, 'live'),
+            nextUp(),
             picks.length > 0 &&
               shelf(
                 'Popular this week',
