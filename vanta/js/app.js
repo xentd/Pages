@@ -10,6 +10,8 @@ import { lobby } from './lobby.js';
 import { gamePage } from './game.js';
 import * as D from './dialogs.js';
 import { rank, ready, onReward, taskText } from './vip.js';
+import { bell, refresh as notices } from './notices.js';
+import { HOME } from './config.js';
 import { rewardsPage, rankUp, span } from './rewards.js';
 
 const app = $('#app');
@@ -102,6 +104,13 @@ const duo = [
 ];
 const card = h('a.rankcard', { href: '#/rewards', onclick: () => drawer(false) });
 const desk = link('shield', 'Console', 'console');
+const game = g =>
+  item(
+    g.slot ? h('img.thumb', { src: `img/n-${g.id}.webp`, alt: '', loading: 'lazy' }) : g.id,
+    g.name,
+    () => go('#/' + g.id),
+    g.id,
+  );
 rail.append(
   h(
     'div.rail-top',
@@ -109,6 +118,7 @@ rail.append(
     h('div.duo', duo),
   ),
   card,
+  store.online ? '' : h('p.demo-note', icon('flask'), 'Demo. Saved on this device only'),
   h(
     'nav.nav',
     { 'aria-label': 'Main' },
@@ -119,20 +129,14 @@ rail.append(
     link('user', 'Your account', 'account'),
     store.online && [link('trophy', 'Weekly race', 'race'), item('chat', 'Chat', act(chat)), desk],
   ),
+  h('nav.nav', { 'aria-label': 'Slots' }, h('h4', 'Slots'), GAMES.filter(g => g.slot).map(game)),
   h(
     'nav.nav',
-    { 'aria-label': 'Games' },
-    h('h4', 'Games'),
-    link('reels', 'Slots', 'slots'),
-    GAMES.map(g =>
-      item(
-        h('img.thumb', { src: `img/n-${g.id}.webp`, alt: '', loading: 'lazy' }),
-        g.name,
-        () => go('#/' + g.id),
-        g.id,
-      ),
-    ),
-    link('table', 'Tables', 'tables'),
+    { 'aria-label': 'Vanta Originals' },
+    h('h4', 'Vanta Originals'),
+    GAMES.filter(g => !g.slot).map(game),
+    link('table', 'All tables', 'tables'),
+    link('starred', 'Favourites', 'favs'),
   ),
   h(
     'nav.nav',
@@ -194,7 +198,7 @@ $('#top').append(
     ),
     money2,
     enter,
-    h('div.ends', mine),
+    h('div.ends', bell, mine),
   ),
 );
 
@@ -248,7 +252,7 @@ function me() {
           h('div.bar', h('i', { style: `width:${Math.max(2, r.part * 100)}%` })),
           h('small', r.next ? `${usd(Math.ceil(r.left))} to ${r.next.name}` : 'Top rank'),
         )
-      : h('div', h('b', 'Eight VIP ranks'), h('small', 'See what each one gives')),
+      : h('div', h('b', 'Eight VIP ranks'), h('small', 'See what you get')),
   );
 }
 onReward((what, x) =>
@@ -385,7 +389,7 @@ async function loadGame(g, sub, mineNow, liveTable) {
       : 'k-' + g.id;
   const wait = h(
     'div.loading.art',
-    { style: `--c:${g.glow}` },
+    { style: `--c:${g.cover}` },
     h('img.pic', { src: `img/${look}.webp`, alt: '' }),
     h('p', name),
     h('i.load'),
@@ -423,6 +427,11 @@ async function loadGame(g, sub, mineNow, liveTable) {
 }
 
 // ---- start ----
+// Once there's a hosted Vanta, this copy is only its front door
+if (!store.online && HOME && !new URLSearchParams(location.search).has('demo')) {
+  location.replace(HOME + location.hash);
+  await new Promise(() => {});
+}
 app.classList.toggle('slim', store.state.set.slim);
 store.on(() => {
   purse();
@@ -438,6 +447,7 @@ try {
 }
 purse();
 me();
+notices();
 live.start();
 addEventListener('hashchange', route);
 route();

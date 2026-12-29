@@ -22,6 +22,59 @@ export async function signOut() {
   toast('Signed out');
 }
 
+/** Back into an account with a one-time code from an operator. */
+function regain(who) {
+  const name = h('input.in', {
+    autocomplete: 'username',
+    maxlength: 16,
+    autocapitalize: 'off',
+    spellcheck: 'false',
+    required: true,
+    value: who,
+  });
+  const reset = h('input.in', {
+    autocomplete: 'off',
+    autocapitalize: 'characters',
+    spellcheck: 'false',
+    maxlength: 40,
+    required: true,
+  });
+  const next = h('input.in', { type: 'password', autocomplete: 'new-password', maxlength: 128, required: true });
+  const err = h('p.err', { role: 'alert' });
+  const go = h('button.btn.red.tall', { type: 'submit' }, 'Set new password');
+  const d = dialog('Get back in', 'lock', [
+    h(
+      'p',
+      'Ask whoever runs this Vanta for a reset code. They’ll check it’s really you. The code works once, for a day.',
+    ),
+    h(
+      'form.form',
+      {
+        onsubmit: async e => {
+          e.preventDefault();
+          go.disabled = true;
+          err.textContent = '';
+          try {
+            const r = await api.post('reset', { name: name.value.trim(), reset: reset.value.trim(), next: next.value });
+            await signedIn(r.me);
+            d.close();
+            toast('Password changed. Your other devices are signed out');
+          } catch (x) {
+            err.textContent = x.message;
+          }
+          go.disabled = false;
+        },
+      },
+      field('Name', name),
+      field('Reset code', reset),
+      field('New password', next),
+      err,
+      go,
+      h('p.mute', 'For the next day, withdrawals wait for a person to check them.'),
+    ),
+  ]);
+}
+
 /** Sign in, or open an account. Once signed in, the same button goes to the dashboard. */
 export function account(start) {
   if (store.ready) return (location.hash = '#/account');
@@ -50,6 +103,11 @@ export function account(start) {
   const hint = h('p.mute');
   const codeRow = field('Two-step code, or a recovery code', code);
   const inviteRow = field(setup ? 'Owner code, printed when the server started' : 'Invite code', invite);
+  const lost = h(
+    'button.link',
+    { type: 'button', onclick: () => (d.close(), regain(name.value)) },
+    'Forgot your password?',
+  );
   const paint = () => {
     const join = mode === 'signup';
     go.textContent = join ? 'Create account' : 'Sign in';
@@ -57,8 +115,9 @@ export function account(start) {
     codeRow.hidden = !two || join;
     inviteRow.hidden = !join || (signup === 'open' && !setup);
     hint.textContent = join
-      ? 'Use at least 10 characters, and a password you don’t use anywhere else. There’s no email on the account, so a lost password can’t be reset.'
+      ? 'Use at least 10 characters, and a password you don’t use anywhere else. There’s no email on the account, so if you lose it, whoever runs this Vanta has to let you back in.'
       : '';
+    lost.hidden = join;
     pass.autocomplete = join ? 'new-password' : 'current-password';
     err.textContent = '';
   };
@@ -110,6 +169,7 @@ export function account(start) {
       over,
       err,
       go,
+      lost,
       hint,
     ),
   ]);

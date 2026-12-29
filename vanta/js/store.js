@@ -178,6 +178,7 @@ export const store = {
     apply(x.wallet);
     return t;
   },
+  popular: () => api.get('popular'),
   /** Every live table at a glance: the round, the clock and the last results. */
   tables: () => api.get('tables'),
   /** A live table as it stands. `seen` holds this page's own bets on the round, by code. */

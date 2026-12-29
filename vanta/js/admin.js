@@ -108,6 +108,25 @@ async function house(box) {
           ),
         ),
       ),
+    o.stuck.length > 0 &&
+      h(
+        'section.shelf',
+        h('div.shelf-h', h('h2', 'Payments running late'), h('span.tag', String(o.stuck.length))),
+        h('p.mute', 'The provider hasn’t finished these after half an hour. Vanta keeps asking it about them.'),
+        h(
+          'ul.reviews',
+          o.stuck.map(p =>
+            h(
+              'li',
+              h(
+                'div',
+                h('b', `${p.name}, ${cash(p.amount)} in ${p.coin}`),
+                h('small', `${p.way === 'in' ? 'Deposit' : 'Withdrawal'} ${p.code}, started ${when(p.made)}`),
+              ),
+            ),
+          ),
+        ),
+      ),
     h(
       'div.cards',
       h(
@@ -154,6 +173,20 @@ async function house(box) {
               'button.btn',
               { type: 'button', onclick: run(() => api.post('admin/backup'), 'Backed up and checked', again) },
               'Back up now',
+            ),
+          ),
+          h(
+            'div.line',
+            h(
+              'div',
+              h('b', o.offsite.error ? 'The off-site copy failed' : 'Off-site copy'),
+              h(
+                'small',
+                !o.offsite.on
+                  ? 'Not set up. If this server’s disk is lost, so is everything on it'
+                  : o.offsite.error ||
+                      (o.offsite.at ? `Encrypted and sent ${when(o.offsite.at)}` : 'Goes with the next backup'),
+              ),
             ),
           ),
         ),
@@ -313,6 +346,32 @@ function gateCard(gate, again) {
     ]),
   );
 }
+/** Makes a one-time code for someone who can't sign in. */
+function resetCode(p) {
+  const two = h('input', { type: 'checkbox' });
+  const d = dialog(`Let ${p.name} back in`, 'lock', [
+    h('p', 'Be sure who you’re talking to first. Whoever has the code gets the account.'),
+    h('label.tick', two, h('span', 'They’ve lost their two-step codes as well, so turn that off')),
+    h(
+      'button.btn.red.tall',
+      {
+        type: 'button',
+        onclick: run(
+          () => api.post('admin/reset', { id: p.id, two: two.checked }),
+          null,
+          x =>
+            fill(
+              d.querySelector('.reset') || d.lastElementChild,
+              h('p', `Give this to ${x.name}. It works once, for a day, and isn’t shown again.`),
+              h('code.code.big', x.code),
+            ),
+        ),
+      },
+      'Make a reset code',
+    ),
+    h('p.mute', 'It’s written in the audit log, and their withdrawals wait for a check for the next day.'),
+  ]);
+}
 async function people(box) {
   const find = h('input', { type: 'search', placeholder: 'Find a player', 'aria-label': 'Find a player' });
   const out = h('div');
@@ -372,6 +431,10 @@ async function people(box) {
                     ),
                     h(
                       'td.n',
+                      p.role !== 'owner' &&
+                        p.name !== store.me.name &&
+                        p.status !== 'locked' &&
+                        h('button.link', { type: 'button', onclick: () => resetCode(p) }, 'Reset password'),
                       p.role !== 'owner' &&
                         p.name !== store.me.name &&
                         h(

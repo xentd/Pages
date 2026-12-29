@@ -201,7 +201,12 @@ export function wallet(start = 'coins') {
       const total = store.total();
       const short = !store.online && cents(START - total) > 0;
       return [
-        h('div.wtotal', h('span.demo', KIND), h('b', usd(total)), h('small', `${inCoin(total, 'btc')} BTC`)),
+        h(
+          'div.wtotal',
+          h('span.demo', KIND),
+          h('b', usd(total)),
+          h('small', `All your coins together, or ${inCoin(total, 'btc')} BTC`),
+        ),
         h(
           'div.three.wacts',
           h('button.btn.red.tall', { type: 'button', onclick: () => show('deposit') }, icon('into'), 'Deposit'),

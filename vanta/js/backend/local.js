@@ -56,6 +56,7 @@ const fresh = () => ({
   topped: 0,
   vault: {},
   pays: [],
+  notices: [],
   mended: true,
 });
 /** Brings over a wallet saved by the first version of Vanta. */
@@ -111,6 +112,11 @@ function move(kind, asset, amount, ref) {
   s.cash[asset] = (s.cash[asset] || 0) + amount;
   s.lines.unshift({ id: ++s.id, kind, coin: asset, amount, after: s.cash[asset], t: now(), ref });
   s.lines.length = Math.min(s.lines.length, 1000);
+}
+function notify(kind, detail) {
+  const n = { id: ++s.id, kind, detail, t: now(), seen: false };
+  s.notices = [n, ...s.notices].slice(0, 40);
+  dispatchEvent(new CustomEvent('vanta:notice', { detail: structuredClone(n) }));
 }
 function week() {
   if (s.week !== weekOf()) Object.assign(s, { week: weekOf(), tasks: {} });
@@ -255,7 +261,13 @@ function settle(r, g) {
   s.rake += rakeback(g.staked, s.wagered);
   s.wagered += g.staked;
   week();
-  for (const x of tasksWon(s.week, { game: r.game, stake: g.staked, pay: g.pay })) s.tasks[x.key] ||= 'ready';
+  const rank = rankFor(s.wagered);
+  if (rank.i > rankFor(s.wagered - g.staked).i) notify('rank', { rank: rank.name });
+  for (const x of tasksWon(s.week, { game: r.game, stake: g.staked, pay: g.pay }))
+    if (!s.tasks[x.key]) {
+      s.tasks[x.key] = 'ready';
+      notify('task', { key: x.key, week: s.week });
+    }
   s.bets.unshift({
     i: ++s.id,
     id: r.code,
@@ -383,7 +395,7 @@ function turn(id) {
     const r = { game: def.game, params: TOKEN_BET[def.game], bet: 1, moves: [], seed: t.seed, client: id, nonce: t.no };
     t.out = rebuild(r).view();
     t.phase = 'play';
-    t.past = [{ no: t.no, out: t.out }, ...t.past].slice(0, 24);
+    t.past = [{ no: t.no, out: t.out }, ...t.past].slice(0, 60);
     const bets = s.live.filter(x => x.table === id);
     s.live = s.live.filter(x => x.table !== id);
     t.mine = bets.map(x => settle(x, rebuild(x)));
@@ -457,6 +469,8 @@ function blockFound(code) {
     p.state = 'done';
     move('deposit', p.coin, p.settled, p.code);
   } else setTimeout(blockFound, BLOCK, code);
+  if (['done', 'failed'].includes(p.state))
+    notify('payment', { way: p.way, state: p.state, coin: p.coin, amount: p.settled || p.amount, code: p.code });
   save();
   tellPayment(p);
 }
@@ -521,6 +535,8 @@ const GET = {
     ),
   safer: controls,
   payments: () => ({ list: s.pays.slice(0, 60) }),
+  notices: () => ({ list: s.notices }),
+  popular: () => ({ list: [] }), // there's nobody else here to count
 };
 const POST = {
   play: b => ({ round: play(b), wallet: wallet() }),
@@ -679,6 +695,7 @@ const POST = {
     else refuse('You can come back once the last day is up');
     return {};
   },
+  'notices/seen': () => (s.notices.forEach(n => (n.seen = true)), {}),
   wipe() {
     if (s.excluded || s.breakUntil > now()) refuse('You can start over once your break ends');
     const keep = { limits: s.limits, remind: s.remind, favs: s.favs, hours: s.hours };

@@ -67,7 +67,7 @@ async function overview(box) {
       'div.dash',
       h(
         'section.card.bal',
-        h('small', KIND),
+        h('small', `${KIND}, all coins together`),
         h('strong', usd(store.total())),
         h('span', `${inCoin(store.total(), 'btc')} BTC`),
         h(
