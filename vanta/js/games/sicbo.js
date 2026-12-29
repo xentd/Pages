@@ -55,7 +55,14 @@ export default {
           h(
             'div.sctot',
             Array.from({ length: 14 }, (_, i) => i + 4).map(n =>
-              cell(`t${n}`, `Total ${n} ${odds(totalPays(n))}`, '', h('b', String(n)), ' ', h('small', odds(totalPays(n)))),
+              cell(
+                `t${n}`,
+                `Total ${n} ${odds(totalPays(n))}`,
+                '',
+                h('b', String(n)),
+                ' ',
+                h('small', odds(totalPays(n))),
+              ),
             ),
           ),
         ),
