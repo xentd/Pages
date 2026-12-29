@@ -137,7 +137,7 @@
   );
 }
 .tile .cap b {
-  font-size: 19cqw;
+  font-size: min(19cqw, calc(172cqw / var(--long, 8))); /* the longest word always fits */
   text-shadow: 0 2px 10px #0009;
 }
 .tile .cap small {
@@ -237,6 +237,9 @@
 .liveroom .now b {
   font-size: 13.5px;
   color: var(--soft);
+}
+.liveroom .past > span {
+  color: #fff;
 }
 .liveroom .past {
   position: absolute;

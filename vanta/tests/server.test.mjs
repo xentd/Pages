@@ -36,6 +36,13 @@ const GOOD = {
   fox: {},
   rush: {},
   wyrm: {},
+  tomb: {},
+  storm: {},
+  gems: {},
+  cases: { risk: 'medium' },
+  sicbo: { bets: { big: 60, x6: 20, t11: 20 } },
+  dragontiger: { bets: { dragon: 60, suited: 40 } },
+  balloon: { d: 'medium' },
 };
 const books = async () => {
   const b = (await owner.post('admin/check')).books;
@@ -593,6 +600,32 @@ test('every game: the balance, the result and the payout all agree, and can be w
   await books();
 });
 
+test('blackjack side bets: settled on the first cards, paid with the round, and never on their own', async () => {
+  for (let i = 0; i < 25; i++) {
+    const was = await ann.balance();
+    const x = await ann.play('blackjack', { pairs: 100, poker3: 50 }, 1150, { table: 'noir' });
+    assert.equal(x.status, 200, x.error);
+    const first = structuredClone(x.round.view);
+    assert.equal(first.unit, 1000, 'the main bet is what is left');
+    const r = await finish(ann, x.round);
+    assert.deepEqual(r.view.sides, first.sides, 'later cards don’t change them');
+    const [a, b] = first.hands[0].cards;
+    const pair = first.sides.find(q => q.k === 'pairs');
+    assert.equal(!!pair.hit, a.r === b.r);
+    assert.equal(
+      pair.back,
+      a.r !== b.r ? 0 : a.s === b.s ? 2600 : [1, 2].includes(a.s) === [1, 2].includes(b.s) ? 1400 : 700,
+    );
+    const main = r.view.hands.reduce(
+      (t, q) => t + ({ win: 2, push: 1, blackjack: 2.5 }[q.res] || 0) * (q.doubled ? 2 : 1),
+      0,
+    );
+    assert.equal(r.pay, main * 1000 + (r.view.insuranceBack || 0) + first.sides.reduce((t, q) => t + q.back, 0));
+    assert.equal(await ann.balance(), was - r.staked + r.pay);
+  }
+  await books();
+});
+
 test('the page is never told more than the player may know', async () => {
   const see = async (game, bad) => {
     const { round } = await ann.play(game, GOOD[game], 100);
@@ -605,6 +638,7 @@ test('the page is never told more than the player may know', async () => {
   await see('tower', ['plan', 'hit']);
   await see('heist', ['safe']);
   await see('poker', ['hand2', 'deck']);
+  await see('balloon', ['safe']);
   for (let i = 0; i < 12; i++) {
     const { round } = await ann.play('blackjack', {}, 100);
     if (!round.over) assert.equal(round.view.dealer.length, 1, 'the face-down card stays hidden');
@@ -639,6 +673,16 @@ test('bad bets and moves are refused and cost nothing', async () => {
     ['roulette', { bets: { red: 0.5 } }],
     ['baccarat', { bets: {} }],
     ['mines', { mines: 25 }, 100],
+    ['cases', { risk: 'free' }, 100],
+    ['balloon', { d: 'constructor' }, 100],
+    ['sicbo', { bets: { t3: 100 } }],
+    ['sicbo', { bets: { s7: 100 } }],
+    ['sicbo', { bets: { big: 1, __proto__x: 5 } }],
+    ['dragontiger', { bets: { dragon: -100, tiger: 200 } }],
+    ['blackjack', { pairs: -5 }, 100],
+    ['blackjack', { pairs: 0.5 }, 100],
+    ['blackjack', { pairs: 100 }, 100],
+    ['blackjack', { pairs: 60, poker3: 60 }, 100],
     ['crash', { auto: 1 }, 100],
     ['crash', { auto: 2, pace: 9 }, 100],
     ['__proto__', {}, 100],
@@ -647,6 +691,11 @@ test('bad bets and moves are refused and cost nothing', async () => {
   for (const [g, p, bet] of bad)
     assert.equal((await ann.play(g, p, bet)).status, 400, `${g} ${JSON.stringify(p)} ${bet}`);
   assert.equal((await ann.play('blackjack', {}, 100, { table: 'noir' })).status, 400, 'under the table minimum');
+  assert.equal(
+    (await ann.play('blackjack', { pairs: 600 }, 1500, { table: 'noir' })).status,
+    400,
+    'a side bet can’t make up the table minimum',
+  );
   assert.equal((await ann.play('dice', GOOD.dice, 1000, { table: 'noir' })).status, 400, 'wrong table');
   assert.equal(await ann.balance(), was);
   const { round } = await ann.play('mines', GOOD.mines, 100);
@@ -1105,7 +1154,7 @@ test('buying a feature: the exact price, a round that can be checked, and only o
     made.push(x.round);
     assert.equal((await p.play(id, { buy: true }, 100 * S.buy + 1)).status, 400, 'not a whole number of bets');
   }
-  assert.equal(made.length, 5);
+  assert.equal(made.length, 7);
   const { old } = await p.post('rotate', { client: 'again' });
   for (const b of (await p.get('bets')).list) {
     const again = replay({

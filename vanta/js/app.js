@@ -5,7 +5,7 @@ import { coinById, inCoin } from './core/coins.js';
 import { live } from './live.js';
 import { social, account, chat, racePage } from './social.js';
 import { paymentMoved } from './wallet.js';
-import { GAMES, byId, liveById, tableById } from './games/index.js';
+import { GAMES, byId, liveById, tableById, tablePic } from './games/index.js';
 import { lobby } from './lobby.js';
 import { gamePage } from './game.js';
 import * as D from './dialogs.js';
@@ -385,7 +385,7 @@ async function loadGame(g, sub, mineNow, liveTable) {
   const look = liveTable
     ? 'live-' + liveTable.dealer
     : tableById[sub]?.game === g.id
-      ? 't-' + tableById[sub].look
+      ? tablePic(tableById[sub])
       : 'k-' + g.id;
   const wait = h(
     'div.loading.art',

@@ -226,13 +226,13 @@
 }
 
 /* ---- what the slots put around the reels ---- */
-.under,
-.over {
+.r-under,
+.r-over {
   position: absolute;
   inset: 0;
   pointer-events: none;
 }
-.under > i {
+.r-under > i {
   position: absolute;
   width: calc(100% / var(--cols) - 4px);
   height: calc(100% / var(--rows) - 4px);
@@ -242,42 +242,42 @@
     background 0.35s,
     box-shadow 0.35s;
 }
-.under > i[class^='m'] {
+.r-under > i[class^='m'] {
   background: rgb(255 120 190 / var(--k, 0.14));
   box-shadow: inset 0 0 0 1.5px rgb(255 190 225 / calc(var(--k, 0.14) * 1.5));
 }
-.under > .m2 {
+.r-under > .m2 {
   --k: 0.3;
 }
-.under > .m3 {
+.r-under > .m3 {
   --k: 0.42;
 }
-.under > .m4 {
+.r-under > .m4 {
   --k: 0.55;
 }
-.under > .m5 {
+.r-under > .m5 {
   --k: 0.68;
 }
-.under > :is(.m6, .m7, .m8) {
+.r-under > :is(.m6, .m7, .m8) {
   --k: 0.9;
 }
-.under > i.held {
+.r-under > i.held {
   background: #ffb03b38;
   box-shadow: inset 0 0 0 2px #ffc46b;
 }
-.under > i.rail {
+.r-under > i.rail {
   background: #e8452a4d;
   box-shadow: inset 0 0 0 2px #ff7a5c;
 }
-.under > i.open {
+.r-under > i.open {
   background: #ffffff0a;
   box-shadow: inset 0 0 0 1px #ffffff26;
 }
-.over {
+.r-over {
   z-index: 5;
 }
-.over > b,
-.over > em {
+.r-over > b,
+.r-over > em {
   position: absolute;
   transform: translate(-50%, -50%);
   white-space: nowrap;
@@ -285,7 +285,7 @@
   font-weight: 820;
   color: #fff;
 }
-.over > s {
+.r-over > s {
   position: absolute;
   transform: translate(-50%, 28%);
   padding: 1px 5px 2px;
@@ -297,32 +297,32 @@
   line-height: 1.15;
   text-decoration: none;
 }
-.over > s:empty {
+.r-over > s:empty {
   display: none;
 }
-.over > s.top {
+.r-over > s.top {
   background: #fff;
   color: #b8156b;
 }
-.over > b {
+.r-over > b {
   padding: 3px 9px;
   border-radius: 9px;
   background: #0a0c12e8;
   font-size: clamp(13px, 2.6cqw, 21px);
   animation: floatup 1.25s var(--ease) both;
 }
-.over > b i {
+.r-over > b i {
   font-style: normal;
   color: #ff9bd0;
 }
-.over > b.big {
+.r-over > b.big {
   background: #fff;
   color: #0a0c12;
 }
-.over > b.big i {
+.r-over > b.big i {
   color: #b8156b;
 }
-.over > em {
+.r-over > em {
   display: grid;
   justify-items: center;
   margin-top: clamp(14px, 5cqw, 42px);
@@ -334,19 +334,19 @@
   font-size: clamp(11.5px, 2.5cqw, 19px);
   line-height: 1.1;
 }
-.over > em small {
+.r-over > em small {
   font-size: 0.74em;
   font-weight: 700;
 }
-.over > em.mini {
+.r-over > em.mini {
   background: #0d5a3c;
   color: #fff;
 }
-.over > em.minor {
+.r-over > em.minor {
   background: #1f4fd8;
   color: #fff;
 }
-.over > em.major {
+.r-over > em.major {
   background: #b3134f;
   color: #fff;
 }
@@ -429,10 +429,10 @@
 .meter .mini {
   background: #0d5a3c;
 }
-.slot:is(.wyrm, .rush) .slotbox {
+.slot:is(.wyrm, .rush, .tomb, .storm) .slotbox {
   padding-top: 56px;
 }
-.slot:is(.wyrm, .rush) .reels {
+.slot:is(.wyrm, .rush, .tomb, .storm) .reels {
   --used: 206px;
 }
 .pips {
@@ -997,7 +997,7 @@
     height: clamp(360px, 54dvh, 520px);
   }
   /* six reels, five rows and a gauge need more height than the others */
-  .stage.is-slot:has(:is(.abyss, .fox, .wyrm)) {
+  .stage.is-slot:has(:is(.abyss, .fox, .wyrm, .storm)) {
     height: clamp(420px, 62dvh, 540px);
   }
   .stage.is-slot .scene {
@@ -1013,10 +1013,10 @@
   .slot.abyss .reels {
     --used: 164px;
   }
-  .slot:is(.wyrm, .rush) .slotbox {
+  .slot:is(.wyrm, .rush, .tomb, .storm) .slotbox {
     padding-top: 48px;
   }
-  .slot:is(.wyrm, .rush) .reels {
+  .slot:is(.wyrm, .rush, .tomb, .storm) .reels {
     --used: 172px;
   }
   .meter > span {
@@ -1177,7 +1177,7 @@
 /* a phone on its side */
 @media (max-height: 480px) and (min-width: 560px) and (max-width: 980px) {
   .stage.is-slot,
-  .stage.is-slot:has(:is(.abyss, .fox, .wyrm)) {
+  .stage.is-slot:has(:is(.abyss, .fox, .wyrm, .storm)) {
     height: calc(100svh - 66px);
   }
   .stage.is-slot {
@@ -1292,5 +1292,101 @@
   }
   .livegame .says {
     display: none;
+  }
+}
+
+/* ---- Tomb of Khepri: the page the book opened on ---- */
+.meter .page {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-block: 4px;
+}
+.meter .page img {
+  width: 28px;
+}
+.banner2.book {
+  min-width: 230px;
+}
+.banner2.book img {
+  width: clamp(110px, 30cqw, 170px);
+}
+
+/* ---- a private table with its own dealer: the film above, the cloth below ---- */
+.hosted > .studio {
+  inset: 0 0 auto;
+  height: 42cqh;
+  z-index: 1;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 34px), #0000);
+  mask-image: linear-gradient(#000 calc(100% - 34px), #0000);
+}
+.hosted :is(.studio-pic, .studio-film) {
+  object-position: 50% 14%;
+}
+.hosted > .hud {
+  z-index: 3;
+}
+.hosted > .scene {
+  padding-top: calc(42cqh - 52px);
+}
+.hosted :is(.host, .says) {
+  bottom: 40px;
+}
+@media (max-width: 980px) {
+  .stage.hosted {
+    --bar: calc(290px + var(--st) + var(--sb));
+    height: clamp(500px, calc(100svh - var(--bar)), 660px);
+  }
+}
+@media (max-height: 480px) and (min-width: 560px) and (max-width: 980px) {
+  /* on its side there's only room for the dealer beside the cards */
+  .stage.hosted {
+    height: calc(100svh - 66px);
+  }
+  .hosted > .studio {
+    inset: 0 0 0 auto;
+    width: 34%;
+    height: 100%;
+    -webkit-mask-image: linear-gradient(90deg, #0000, #000 30px);
+    mask-image: linear-gradient(90deg, #0000, #000 30px);
+  }
+  .hosted > .scene {
+    padding: 0 calc(34cqw + 4px) 8px 10px;
+  }
+  .hosted :is(.studio-pic, .studio-film) {
+    object-position: 53% 50%;
+  }
+  .hosted :is(.says, .trail) {
+    display: none;
+  }
+  .hosted .host {
+    bottom: 10px;
+    left: 34px;
+  }
+}
+@media (min-width: 1180px) {
+  /* two large tables, then three */
+  .wrapgrid.lives {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .wrapgrid.lives .room {
+    grid-column: span 2;
+  }
+  .wrapgrid.lives .room:nth-child(-n + 2) {
+    grid-column: span 3;
+  }
+}
+@media (max-height: 480px) and (min-width: 560px) and (max-width: 980px) {
+  /* beside the reels there's room for a few words to a line */
+  .slot:is(.tomb, .storm) .meter > span {
+    max-width: 88px;
+    padding: 6px 8px;
+    font-size: 12.5px;
+    line-height: 1.25;
+    white-space: normal;
+  }
+  .slot.tomb .meter .page {
+    flex-direction: column;
+    text-align: center;
   }
 }

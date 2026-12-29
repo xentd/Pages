@@ -30,6 +30,11 @@ const FILES = [
     'launch',
     'rise',
     'rankup',
+    'pop',
+    'pump',
+    'thunder',
+    'open',
+    'shake',
   ],
   LOOPS = ['rocket', 'roll'];
 export const SOUND_NAMES = [...FILES.map(n => [n, 'mp3']), ...LOOPS.map(n => [n, 'wav'])];
@@ -100,6 +105,7 @@ const HOW = {
   land: (v = 1) => ['land', v >= 5 ? 1.35 : v > 1 ? 1.14 : 0.9, 0.75],
   win: (m = 2) => ['win', m >= 4 ? 1.12 : 1, 0.9],
   dash: () => ['dash', wob(0.06), 0.9],
+  pump: (t = 0) => ['pump', 0.94 + t * 0.35, 0.9],
 };
 const GAP = { tick: 26, peg: 22, notch: 34, chip: 24, card: 30 };
 export function sfx(name, arg) {

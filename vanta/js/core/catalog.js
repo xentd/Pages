@@ -1,6 +1,17 @@
 /* The tables: the same games with their own look and limits. The server enforces these, so they live with the rules. */
 export const TABLES = [
   {
+    id: 'lounge',
+    look: 'lounge',
+    game: 'blackjack',
+    name: 'Blackjack Lounge',
+    dealer: 'nadia',
+    host: 'Nadia',
+    min: 5,
+    max: 10000,
+    note: 'Your own table, at your own pace',
+  },
+  {
     id: 'noir',
     look: 'noir',
     game: 'blackjack',
@@ -55,6 +66,8 @@ export const TABLES = [
     note: 'High limits',
   },
 ];
+/** The picture on a table's card: its dealer, if it has one. */
+export const tablePic = t => (t.dealer ? `live-${t.dealer}` : `t-${t.look}`);
 export const tableById = Object.fromEntries(TABLES.map(t => [t.id, t]));
 
 /* Live tables: one round at a time, the same result for everyone sitting there. `bet` and `play` are how long each part

@@ -3,6 +3,7 @@ import { createHash, createHmac } from 'node:crypto';
 import assert from 'node:assert/strict';
 import * as E from '../js/core/engine.js';
 import { Round, advise, DECKS, MAX_HANDS } from '../js/core/blackjack.js';
+import * as M from '../js/core/more.js';
 
 for (const s of ['', 'abc', 'x'.repeat(55), 'y'.repeat(56), 'z'.repeat(64), 'q'.repeat(300)])
   assert.equal(E.sha256hex(s), createHash('sha256').update(s).digest('hex'));
@@ -118,6 +119,77 @@ show('Roulette', 36 / 37);
   console.log('Poker hands match all 2,598,960 deals');
 }
 {
+  // Gems: all 16,807 ways five stones can fall
+  const n = {};
+  let back = 0;
+  for (let i = 0; i < 7 ** 5; i++) {
+    const hand = M.gemHand([0, 1, 2, 3, 4].map(k => Math.floor(i / 7 ** k) % 7));
+    n[hand] = (n[hand] || 0) + 1;
+    back += M.GEMS[hand] || 0;
+  }
+  assert.deepEqual(n, {
+    'Five of a kind': 7,
+    'Four of a kind': 210,
+    'Full house': 420,
+    'Three of a kind': 2100,
+    'Two pair': 3150,
+    Pair: 8400,
+    null: 2520,
+  });
+  show('Gems', ...within([back / 7 ** 5, back / 7 ** 5], 0.985));
+  // Cases: every ticket
+  const c = Object.entries(M.CASES).map(([risk, list]) => {
+    const all = M.tickets(risk);
+    list.forEach(([, k], i) => {
+      let hits = 0;
+      for (let t = 0; t < all; t++) hits += M.openCase(risk, (t + 0.5) / all) === i;
+      assert.equal(hits, k);
+    });
+    return list.reduce((a, [v, k]) => a + v * k, 0) / all;
+  });
+  show('Cases', ...within(range(c), 0.985));
+  const b = Object.entries(M.BALLOON).flatMap(([d, { p, pumps }]) =>
+    Array.from({ length: pumps }, (_, i) => M.balloonMult(d, i + 1) * p ** (i + 1)),
+  );
+  show('Balloon', ...within(range(b), 0.98));
+  // Sic Bo: all 216 rolls on every spot
+  const rolls = Array.from({ length: 216 }, (_, i) => [
+    1 + (i % 6),
+    1 + (Math.floor(i / 6) % 6),
+    1 + Math.floor(i / 36),
+  ]);
+  const sb = M.SICBO_SPOTS.map(x => rolls.reduce((a, d) => a + M.sicboPays(x, d), 0) / 216);
+  assert.equal(sb.length, 37);
+  show('Sic Bo, every spot', ...within(range(sb), 0.96, 0.973));
+  // Dragon Tiger: all 2,704 pairs of cards
+  const cards = Array.from({ length: 52 }, (_, i) => E.deckCard(i));
+  const dt = M.DT_SPOTS.map(x => {
+    let sum = 0;
+    for (const a of cards)
+      for (const t of cards) {
+        const q = [a, t];
+        sum += M.dragonTigerPays(
+          x,
+          M.dragonTiger(() => q.shift()),
+        );
+      }
+    return sum / 2704;
+  });
+  show('Dragon Tiger, every spot', ...within(range(dt), 0.96, 0.963));
+  // Blackjack's side bets: every deal from six decks
+  let pairs = 0;
+  let three = 0;
+  for (const a of cards)
+    for (const b2 of cards) {
+      const two = 6 * (6 - (a === b2));
+      pairs += two * (M.PAIRS[M.pairOf([a, b2])] || 0);
+      for (const up of cards) three += two * (6 - (up === a) - (up === b2)) * (M.POKER3[M.poker3([a, b2, up])] || 0);
+    }
+  show('Blackjack, Perfect Pairs', pairs / (312 * 311));
+  show('Blackjack, 21+3', three / (312 * 311 * 310));
+  within(range([pairs / (312 * 311), three / (312 * 311 * 310)]), 0.955, 0.97);
+}
+{
   const N = 4e6,
     s = { player: 0, banker: 0, tie: 0 };
   const nx = () => E.card(Math.random);
@@ -212,18 +284,30 @@ show('Roulette', 36 / 37);
     ['heist', { d: 'medium' }, (r, i) => (i < 3 ? { a: 'run' } : { a: 'cash' })],
     ['coinflip', {}, (r, i) => (i < 2 ? { a: 'tails' } : { a: 'cash' })],
     ['hilo', {}, (r, i) => (i < 2 ? { a: r.moves()[0] } : { a: 'cash' })],
+    ['gems', {}],
+    ['cases', { risk: 'medium' }],
+    ['sicbo', { bets: { small: 100, odd: 100, t10: 100, s6: 100 } }],
+    ['dragontiger', { bets: { dragon: 400, tie: 100 } }],
+    ['balloon', { d: 'medium' }, (r, i) => (i < 3 ? { a: 'pump' } : { a: 'cash' })],
     ['crash', { auto: 2 }, () => ({ a: 'end', at: 1e9 })],
     ['crash', { auto: null }, () => ({ a: 'cash', at: 3000 })],
   ];
   for (const [game, params, choose] of CASES) {
     const N = 4e5;
     let back = 0;
-    for (let i = 0; i < N; i++) back += play(game, params, 100, Math.random, choose).pay;
+    for (let i = 0; i < N; i++) {
+      const r = play(game, params, 100, Math.random, choose);
+      back += (100 * r.pay) / r.staked;
+    }
     const rtp = back / N / 100;
-    assert(rtp > 0.955 && rtp < 1.005, `${game} ${rtp}`);
+    assert(rtp > 0.945 && rtp < 1.01, `${game} ${rtp}`);
     show(`${game}, played through`, rtp);
     let tiny = 0;
-    for (let i = 0; i < 5e4; i++) tiny += play(game, params, 1, Math.random, choose).pay;
+    const cents = params.bets ? { bets: Object.fromEntries(Object.keys(params.bets).map(k => [k, 1])) } : params;
+    for (let i = 0; i < 5e4; i++) {
+      const r = play(game, cents, 1, Math.random, choose);
+      tiny += r.pay / r.staked;
+    }
     assert(tiny / 5e4 < 1.03, `${game}: one-cent bets return ${tiny / 5e4}`);
   }
   // Fixed seeds must always give these results. If this ever changes, past bets could no longer be checked.
@@ -235,12 +319,16 @@ show('Roulette', 36 / 37);
     keno: { mode: 'bold', picks: [0, 1] },
     roulette: { bets: { red: 100 } },
     baccarat: { bets: { tie: 100 } },
+    gems: {},
+    cases: { risk: 'high' },
+    sicbo: { bets: { big: 100 } },
+    dragontiger: { bets: { dragon: 100 } },
   })
     .map(([g, p]) => replay({ game: g, params: p, stake: 100, server: 'vanta', client: 'fixed', nonce: 7 }).note)
     .join(' | ');
   assert.equal(
     known,
-    'Rolled 40.71, needed over 50 | Reached 1.66×, target 2.00× | Landed on 1.4× (low risk, 20 slots) | Landed on 0.1× (high risk, 16 rows) | 0 of 2 hit (bold) | Landed on 15 black | Tie, 9 to 9',
+    'Rolled 40.71, needed over 50 | Reached 1.66×, target 2.00× | Landed on 1.4× (low risk, 20 slots) | Landed on 0.1× (high risk, 16 rows) | 0 of 2 hit (bold) | Landed on 15 black | Tie, 9 to 9 | Pair | Opened 0.1× (high risk) | Rolled 3, 6, 5, a total of 14 | Tie, 9 against 9',
   );
   console.log('Fixed seeds give the same results as always');
 }

@@ -3,6 +3,7 @@
    dressed up as a win. */
 import { SLOTS } from '../core/slots.js';
 import { heatOf, waysOf } from '../core/slots-more.js';
+import { orbOf } from '../core/slots-new.js';
 import { payout } from '../core/games.js';
 import { h, fill, times, calm } from '../ui.js';
 import { sfx, loop } from '../sound.js';
@@ -61,15 +62,33 @@ const NAMES = {
   potion: 'Potion',
   scroll: 'Scroll',
   ice: 'Ice',
+  mask: 'Golden mask',
+  falcon: 'Falcon',
+  scarab: 'Scarab',
+  ankh: 'Ankh',
+  cobra: 'Cobra',
+  lotus: 'Lotus',
+  jar: 'Canopic jar',
+  eye: 'Eye',
+  raven: 'Raven',
+  hammer: 'Hammer',
+  helm: 'Winged helm',
+  horn: 'Horn',
+  axe: 'Axe',
+  red: 'Red stone',
+  green: 'Green stone',
+  violet: 'Violet stone',
 };
+const nameOf = (id, sym) => (id === 'tomb' && sym === 'wild' ? 'Book' : NAMES[sym]);
 const pic = (id, sym) => `img/s-${id}-${sym}.webp`;
 const total = wins => wins.reduce((a, w) => a + w.pay, 0);
 const both = wins => wins.flatMap(w => w.cells);
 
-const LINED = new Set(['lines', 'sevens', 'hold']);
+const LINED = new Set(['lines', 'sevens', 'hold', 'book']);
 const HEADS = {
   sevens: ['A line'],
   lines: ['3', '4', '5'],
+  book: ['3', '4', '5'],
   hold: ['3', '4', '5'],
   falls: ['8 to 9', '10 to 11', '12+'],
   ways: ['3', '4', '5', '6'],
@@ -78,6 +97,7 @@ const HEADS = {
 const SHOWN = { cluster: [0, 3, 5, 7, 10] };
 const trigger = (id, S) =>
   ({
+    book: () => `Stands in for everything. ${S.free.need} or more anywhere: ${S.free.spins} free spins`,
     hold: () => `${S.hold.need} or more anywhere: the hold starts, with ${S.hold.goes} goes`,
     cluster: () => `${S.free.need} or more anywhere: ${S.free.spins[0]} free spins, or more for extra gates`,
   })[S.kind]?.() || `${S.free.need} or more anywhere: ${S.free.spins} free ${id === 'abyss' ? 'drops' : 'spins'}`;
@@ -91,7 +111,7 @@ function paytable(id) {
   return h(
     'div.paytable',
     S.symbols
-      .filter(x => S.pays[x])
+      .filter(x => S.pays[x] && x !== S.scatter)
       .map(x => {
         const all = [S.pays[x]].flat();
         return h(
@@ -99,7 +119,7 @@ function paytable(id) {
           h('img', { src: pic(id, x), alt: '', loading: 'lazy' }),
           h(
             'div',
-            h('b', NAMES[x]),
+            h('b', nameOf(id, x)),
             (SHOWN[S.kind] || all.map((_, i) => i)).map((at, i) => h('span', h('small', heads[i]), say(all[at]))),
           ),
         );
@@ -108,7 +128,7 @@ function paytable(id) {
       h(
         'div.pay.wide',
         h('img', { src: pic(id, S.scatter), alt: '', loading: 'lazy' }),
-        h('div', h('b', NAMES[S.scatter]), h('p', trigger(id, S))),
+        h('div', h('b', nameOf(id, S.scatter)), h('p', trigger(id, S))),
       ),
   );
 }
@@ -143,15 +163,17 @@ function create(id, look) {
       Array.from({ length: S.reels }, (_, a) =>
         Array.from({ length: S.rows }, (_, b) => h('i', { style: place(a, b) })),
       );
-    const under = squares && h('div.under', { 'aria-hidden': 'true' }, squares.flat());
+    const under = squares && h('div.r-under', { 'aria-hidden': 'true' }, squares.flat());
     const hot =
       S.kind === 'cluster'
         ? Array.from({ length: S.reels }, (_, a) =>
             Array.from({ length: S.rows }, (_, b) => h('s', { style: place(a, b) })),
           )
         : [];
-    const over = h('div.over', { 'aria-hidden': 'true' }, hot.flat());
-    const meter = (S.kind === 'ways' || S.kind === 'hold') && h('div.meter', { 'aria-hidden': 'true' });
+    const over = h('div.r-over', { 'aria-hidden': 'true' }, hot.flat());
+    const meter =
+      (S.kind === 'ways' || S.kind === 'hold' || S.kind === 'book' || id === 'storm') &&
+      h('div.meter', { 'aria-hidden': 'true' });
     const reelsBox = h('div.reels', h('div.window', under, stage.el, over), side, meter);
     c.scene.append(
       h('div.lay.slot.' + id, h('div.slotbox', { style: `--cols:${S.reels};--rows:${high}` }, reelsBox, plaque)),
@@ -208,6 +230,21 @@ function create(id, look) {
     };
     ways(look.first);
     prizes();
+    /** The symbol the book opened on, which fills its reels in the free spins. */
+    const openPage = page =>
+      S.kind === 'book' &&
+      fill(
+        meter,
+        page
+          ? h('span.page', h('img', { src: pic(id, page), alt: '' }), h('b', nameOf(id, page)), ' fills its reels')
+          : h('span.page', h('img', { src: pic(id, S.scatter), alt: '' }), 'Three books open 10 free spins'),
+      );
+    /** What the orbs of these free spins have added up to so far. */
+    const thunder = n =>
+      id === 'storm' &&
+      fill(meter, h('span', n ? 'Thunder' : 'Orbs multiply the win'), h('span.x' + (n ? '.on' : ''), `${n || 1}×`));
+    openPage();
+    thunder(0);
     /** A label that floats up from a win. */
     const float = (cells, text, big) => {
       if (calm()) return;
@@ -291,6 +328,25 @@ function create(id, look) {
       await c.sleep(ms);
       box.remove();
     }
+    /** Turns the pages of the book until it stops on the symbol that was drawn. */
+    async function turnPages(page) {
+      const list = S.symbols.filter(x => x !== S.scatter);
+      const face = h('img', { src: pic(id, list[0]), alt: '' });
+      const box = h('div.banner2.book', { role: 'status' }, h('span', 'The book opens on'), face, h('b', '\u00a0'));
+      c.scene.append(box);
+      const n = calm() ? 1 : 16;
+      for (let i = 0; i < n && !c.dead; i++) {
+        face.src = pic(id, i === n - 1 ? page : list[i % list.length]);
+        face.animate?.([{ transform: 'rotateY(70deg)' }, { transform: 'none' }], 70);
+        sfx('tick', i / n);
+        await c.sleep(50 + i * 9);
+      }
+      box.lastChild.textContent = nameOf(id, page);
+      sfx('big');
+      await c.sleep(1100);
+      box.remove();
+      openPage(page);
+    }
     /** What a feature came to, counted up on its own card. */
     async function summary(title, amount, note) {
       const n = h('b', c.money(0));
@@ -319,7 +375,26 @@ function create(id, look) {
         landed: i => d?.[i] && sfx('coinland'),
       });
       if (s.boxes) tags(r, s.boxes);
-      return show.screen(r, s, sofar, k);
+      sofar = await show.screen(r, s, sofar, k);
+      if (!s.grow || c.dead) return sofar;
+      // the page's symbol fills its reels, then pays on all the lines
+      const { sym, reels, pay } = s.grow;
+      const all = reels.flatMap(a => Array.from({ length: S.rows }, (_, b) => [a, b]));
+      const grow = all.filter(([a, b]) => s.grid[a][b] !== sym);
+      await c.sleep(160);
+      sfx('sweep');
+      if (grow.length)
+        await R.respin(
+          grow,
+          grow.map(([a, b]) => [a, b, sym]),
+          [sym],
+        );
+      await R.light(all);
+      sfx('gem', 10);
+      await show.pay(r, sofar, sofar + pay, 620);
+      float(all, c.money(worth(r, pay)), true);
+      await c.sleep(420);
+      return sofar + pay;
     }
     async function fallScreen(r, s, sofar) {
       deep(Math.min(s.deep, (S.depth?.length || 1) - 1));
@@ -350,6 +425,20 @@ function create(id, look) {
           sfx('rise');
         }
         if (id === 'abyss') R.bubbles(10);
+      }
+      if (s.boost) {
+        // the storm breaks: the orbs left on the board add up, and multiply what the falls won
+        const orbs = R.grid.flatMap((col, a) => col.flatMap((x, b) => (orbOf(x) ? [[a, b]] : [])));
+        const won = s.won / s.boost;
+        await R.light(orbs);
+        sfx('thunder');
+        stage.host.animate?.([{ filter: 'brightness(2.1)' }, { filter: 'none' }], 420);
+        thunder(s.boost);
+        say(h('span', c.money(worth(r, won))), h('b', `× ${s.boost}`));
+        await c.sleep(c.fast ? 260 : 620);
+        await show.pay(r, sofar, sofar + s.won - won, 620);
+        sofar += s.won - won;
+        await c.sleep(200);
       }
       return sofar;
     }
@@ -475,6 +564,7 @@ function create(id, look) {
         }
         const before = sofar;
         stage.host.classList.add('free');
+        if (first.page) await turnPages(first.page);
         await banner(`${first.spins || S.free.spins} free ${look.free}`, look.freeText);
         for (let i = 1; i <= free && !c.dead; i++) {
           const s = screens[i];
@@ -485,6 +575,8 @@ function create(id, look) {
         }
         if (!c.dead) await summary(`Free ${look.free} paid`, worth(r, sofar - before), `Over ${free} ${look.free}`);
         stage.host.classList.remove('free');
+        openPage();
+        thunder(0);
       }
       c.hurry = false;
       const ended = r.pay;
@@ -569,7 +661,7 @@ const make = (id, name, look, how) => ({
   id,
   name,
   slot: true,
-  fresh: ['wyrm', 'fox', 'rush'].includes(id),
+  fresh: ['tomb', 'storm'].includes(id),
   edge: look.edge,
   rtp: look.rtp,
   glow: look.glow,
@@ -814,5 +906,79 @@ export const wyrm = make(
     'Three or more reels in a row from the left with the same symbol pay, once for every way.',
     'Winning symbols vanish and new ones fall in, for as long as you keep winning.',
     'Four dragon eggs start ten free spins. The multiplier goes up by one with every fall and never comes down.',
+  ],
+);
+export const tomb = make(
+  'tomb',
+  'Tomb of Khepri',
+  {
+    glow: '#d08a1c',
+    edge: '3.1%',
+    rtp: '96.9%',
+    swing: 'High',
+    hit: '3 in 10 spins',
+    often: 'Free spins, 1 in 175',
+    light: '#ffd27a',
+    rest: 'Three books open ten free spins',
+    paid: 'Paid',
+    verb: 'Spin',
+    verbing: 'Spinning',
+    free: 'spins',
+    freeText: 'The symbol in the book fills every reel it lands on',
+    belt: ['eye', 'jar', 'lotus', 'cobra', 'ankh', 'jar', 'wild', 'eye', 'scarab', 'lotus', 'falcon', 'cobra', 'mask'],
+    air: { rate: 5, colors: ['#ffe2a0', '#ffc765'], size: 0.05, side: 0.25, life: 6 },
+    buys: 'free spins',
+    buyText: 'Ten free spins with a symbol that fills its reels.',
+    buyRtp: '96.3%',
+    first: [
+      ['jar', 'falcon', 'lotus'],
+      ['cobra', 'mask', 'eye'],
+      ['ankh', 'wild', 'scarab'],
+      ['eye', 'mask', 'cobra'],
+      ['lotus', 'falcon', 'jar'],
+    ],
+  },
+  [
+    'Three or more matching symbols from the left pay on any of the ten lines.',
+    'The book stands in for every other symbol. Three or more books anywhere also pay, and start ten free spins.',
+    'Before the free spins, the book opens on one symbol. When it lands on three or more reels it fills them, and pays on all ten lines.',
+    'Three more books add ten spins, up to a hundred in all. The most a spin can pay is 5,000×.',
+  ],
+);
+export const storm = make(
+  'storm',
+  'Thunderhall',
+  {
+    glow: '#5a6cf0',
+    edge: '2.9%',
+    rtp: '97.1%',
+    swing: 'Very high',
+    hit: '1 in 4 spins',
+    often: 'Free spins, 1 in 131',
+    light: '#a9c6ff',
+    rest: 'Eight alike anywhere win. Orbs multiply it all',
+    paid: 'Paid',
+    verb: 'Spin',
+    verbing: 'Falling',
+    free: 'spins',
+    freeText: 'What the orbs add up to is kept until the end',
+    air: { rate: 6, colors: ['#dfe9ff', '#9db8ff'], size: 0.06, side: 1.2, life: 4 },
+    buys: 'free spins',
+    buyText: 'Fifteen free spins, and the thunder keeps building.',
+    buyRtp: '95.3%',
+    first: [
+      ['violet', 'helm', 'red', 'green', 'axe'],
+      ['shield', 'green', 'hammer', 'violet', 'red'],
+      ['red', 'x5', 'horn', 'axe', 'green'],
+      ['green', 'violet', 'hammer', 'shield', 'raven'],
+      ['axe', 'horn', 'violet', 'x10', 'red'],
+      ['red', 'shield', 'green', 'helm', 'violet'],
+    ],
+  },
+  [
+    'There are no lines. Eight or more of the same symbol anywhere pay, then shatter and let new ones fall.',
+    'Orbs carry a multiplier from 2× to 500×. They stay until the board settles, then add up and multiply everything you won.',
+    'Four ravens start fifteen free spins. There, the orbs of every winning spin are added to a total that never drops.',
+    'Three more ravens add five spins, up to sixty in all. The most a spin can pay is 5,000×.',
   ],
 );

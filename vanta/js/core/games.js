@@ -4,6 +4,7 @@
    same cards, tiles and payout, so the server, the browser and the fairness checker all run this one file.
    Money is whole cents. Payouts are always rounded down, so tiny bets can't be rounded into a profit. */
 import * as E from './engine.js';
+import * as M from './more.js';
 import { Round as BlackjackRound } from './blackjack.js';
 import { SLOTS, spin } from './slots.js';
 
@@ -203,6 +204,67 @@ export const RULES = {
     }),
   },
 
+  gems: {
+    check: () => ({}),
+    begin: instant((p, stake, rnd) => {
+      const stones = Array.from({ length: 5 }, () => Math.floor(rnd() * M.GEM_COLOURS));
+      const hand = M.gemHand(stones);
+      return { pay: payout(stake, M.GEMS[hand] || 0), note: hand || 'All different', out: { stones, hand } };
+    }),
+  },
+  cases: {
+    check: p => ({ risk: oneOf(p?.risk, Object.keys(M.CASES), 'risk') }),
+    begin: instant((p, stake, rnd) => {
+      const prize = M.openCase(p.risk, rnd());
+      const v = M.CASES[p.risk][prize][0];
+      return { pay: payout(stake, v), note: `Opened ${v}× (${p.risk} risk)`, out: { prize, v } };
+    }),
+  },
+  sicbo: {
+    layout: layout(spot => M.SICBO_SPOTS.includes(spot), M.SICBO_SPOTS.length),
+    begin: instant((p, stake, rnd) => {
+      const dice = [0, 0, 0].map(() => 1 + Math.floor(rnd() * 6));
+      const pay = Object.entries(p.bets).reduce((a, [spot, v]) => a + payout(v, M.sicboPays(spot, dice)), 0);
+      const total = dice[0] + dice[1] + dice[2];
+      return { pay, note: `Rolled ${dice.join(', ')}, a total of ${total}`, out: { dice, total } };
+    }),
+  },
+  dragontiger: {
+    layout: layout(spot => M.DT_SPOTS.includes(spot), M.DT_SPOTS.length),
+    begin: instant((p, stake, rnd) => {
+      const g = M.dragonTiger(() => E.card(rnd));
+      const pay = Object.entries(p.bets).reduce((a, [spot, v]) => a + payout(v, M.dragonTigerPays(spot, g)), 0);
+      const name = c => E.RANKS[c.r];
+      const won = { dragon: 'Dragon won', tiger: 'Tiger won', tie: g.suited ? 'Suited tie' : 'Tie' }[g.winner];
+      return { pay, note: `${won}, ${name(g.dragon)} against ${name(g.tiger)}`, out: g };
+    }),
+  },
+  balloon: {
+    check: p => ({ d: oneOf(p?.d, Object.keys(M.BALLOON), 'level') }),
+    begin: stepped((p, stake, rnd, round) => {
+      const { p: chance, pumps } = M.BALLOON[p.d];
+      let safe = pumps;
+      for (let i = 0; i < pumps; i++)
+        if (rnd() >= chance) {
+          safe = i;
+          break;
+        }
+      let at = 0;
+      const won = () =>
+        cashOut(round, stake, at, M.balloonMult(p.d, at), `Banked after ${plural(at, 'pump')} (${p.d})`);
+      return {
+        moves: () => (at ? ['pump', 'cash'] : ['pump']),
+        act(m) {
+          if (m?.a === 'cash') return won();
+          if (m?.a !== 'pump') refuse('Pump or cash out');
+          if (at >= safe) return round.end(0, `Popped on pump ${at + 1} (${p.d})`);
+          if (++at === pumps) won();
+        },
+        view: over => ({ at, ...(over && { safe }) }),
+      };
+    }),
+  },
+
   mines: {
     check: p => (whole(p?.mines, 1, 24) ? { mines: p.mines } : refuse('Hide 1 to 24 mines')),
     begin: stepped((p, stake, rnd, round) => {
@@ -354,15 +416,31 @@ export const RULES = {
     }),
   },
   blackjack: {
-    check: () => ({}),
+    /** `stake` is the whole of what's bet. `pairs` and `poker3` are the parts of it on the side bets. */
+    check: p => {
+      const side = k => (p?.[k] == null || whole(p[k], 0, MAX_STAKE) ? p?.[k] || 0 : refuse('Enter a side bet'));
+      const [pairs, poker3] = [side('pairs'), side('poker3')];
+      return { ...(pairs && { pairs }), ...(poker3 && { poker3 }) };
+    },
+    extras: p => (p.pairs || 0) + (p.poker3 || 0),
     begin: stepped((p, stake, rnd, round) => {
-      const g = new BlackjackRound(rnd, stake);
+      const g = new BlackjackRound(rnd, stake - (p.pairs || 0) - (p.poker3 || 0));
+      // the side bets are settled on the first cards, and paid with the rest of the round
+      const first = [...g.hands[0].cards];
+      const sides = [
+        ['pairs', M.PAIRS, M.pairOf(first)],
+        ['poker3', M.POKER3, M.poker3([...first, g.dealer[0]])],
+      ]
+        .filter(([k]) => p[k])
+        .map(([k, table, hit]) => ({ k, bet: p[k], hit, back: payout(p[k], table[hit] || 0) }));
+      const sideBack = sides.reduce((a, s) => a + s.back, 0);
       let events = [];
       const settle = () => {
         if (g.phase !== 'over') return;
         const you = g.hands.map(h => (g.natural(h) ? 'Blackjack' : E.bjValue(h.cards).total)).join(' and ');
         const dealer = g.dealerNatural ? 'blackjack' : E.bjValue(g.dealer).total;
-        round.end(g.back, `${you} against ${dealer}${g.insured ? ', insured' : ''}`);
+        const extra = sides.map(s => (s.hit ? `, ${s.hit.toLowerCase()}` : '')).join('');
+        round.end(g.back + sideBack, `${you} against ${dealer}${g.insured ? ', insured' : ''}${extra}`);
       };
       settle();
       return {
@@ -381,6 +459,7 @@ export const RULES = {
           insuranceBack: g.insuranceBack || 0,
           hands: g.hands.map(h => ({ ...h, cards: [...h.cards] })),
           dealer: over ? [...g.dealer] : [g.dealer[0]],
+          ...(sides.length && { sides }),
           events,
         }),
       };
@@ -425,14 +504,17 @@ export const RULES = {
   },
 };
 
-/** Checks a player's choices and stake. Returns clean values or throws a RuleError with a message for the player. */
+/** Checks a player's choices and stake. Returns clean values, with `main` as the part of the stake a table's
+    minimum applies to, or throws a RuleError with a message for the player. */
 export function check(game, params, stake) {
   if (!Object.hasOwn(RULES, game)) refuse('Unknown game');
   const rule = RULES[game];
   const clean = rule.layout ? rule.layout(params) : { params: rule.check(params), stake };
   if (!whole(clean.stake, 1, MAX_STAKE)) refuse('Enter a bet above 0');
   rule.sized?.(clean.params, clean.stake);
-  return clean;
+  const main = clean.stake - (rule.extras?.(clean.params) || 0);
+  if (main <= 0) refuse('Side bets need a main bet');
+  return { ...clean, main };
 }
 
 /** Rebuilds a round from its seeds and every move made so far. */

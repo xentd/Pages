@@ -272,6 +272,7 @@ export const POKER = {
   'Two pair': 2,
   'Jacks or better': 1,
 };
+export const RANKS = ['', 'ace', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'jack', 'queen', 'king'];
 export const deckCard = n => ({ r: (n % 13) + 1, s: Math.floor(n / 13) });
 export function pokerHand(cards) {
   const count = new Map();

@@ -295,7 +295,7 @@ function settle(r, g) {
 function play(b, live = null) {
   const c = check(b.game, b.params, b.bet);
   const table = live ? liveById[live.id] : b.table ? tableById[b.table] : null;
-  if (table && (c.stake < table.min * 100 || c.stake > table.max * 100))
+  if (table && (c.main < table.min * 100 || c.stake > table.max * 100))
     refuse(`Bets at this table are $${table.min} to $${table.max}`);
   if (!live && s.open.some(r => r.game === b.game)) refuse('You have a round open in this game', { open: true });
   const coin = coinOf(b.coin);

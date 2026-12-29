@@ -29,11 +29,13 @@ The server's clock decides what was in time. A bet names the round it's for, so 
 
 The lobby asks for every table at once (`GET tables`) while its cards are on screen. That keeps the rounds turning, doesn't count anyone as sitting down, and never holds a result before betting closes.
 
-The dealers are virtual and only announce what the server decided. Each line has a short film in `vid/`, which starts and ends on the same pose so any two can follow each other. The page fetches the result's film once betting has closed and the result is public.
+The dealers are virtual and only announce what the server decided. Each line has a short film in `vid/`, which starts and ends on the same pose so any two can follow each other. The page fetches the result's film once betting has closed and the result is public. Nadia's blackjack table is an ordinary one-player table with a dealer on it: she reacts to moves the server has already accepted.
+
+A table's minimum applies to the main bet. Blackjack's side bets are part of the stake, settled on the first cards and paid with the rest of the round.
 
 ## Slots
 
-A whole spin, free spins included, is decided the moment it starts, and the page only plays it back. Ember Sevens and Midnight Vault stop real reels, so their returns are worked out exactly. Abyss refills after each win, so `tests/abyss.c` played 2.5 billion drops of it. The three in `slots-more.js` are measured the same way by `tests/more.c`. Every number is in [`TESTING.md`](TESTING.md).
+A whole spin, free spins included, is decided the moment it starts, and the page only plays it back. Ember Sevens and Midnight Vault stop real reels, so their returns are worked out exactly. Abyss refills after each win, so `tests/abyss.c` played 2.5 billion drops of it. The three in `slots-more.js` are measured the same way by `tests/more.c`, and the two in `slots-new.js` by `tests/new.c`. Every number is in [`TESTING.md`](TESTING.md).
 
 Two rules about how they're shown: what the reels show is what was drawn, with nothing added to look like a near miss, and a spin that pays back less than it cost is shown as a loss.
 

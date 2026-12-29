@@ -70,6 +70,25 @@ function follow(card) {
   beat = setInterval(tick, 250);
 }
 
+/** The card of a table with its own dealer, which starts when the player does. */
+export const hostRoom = t =>
+  h(
+    'a.room.liveroom',
+    { href: `#/${t.game}/${t.id}` },
+    moving(
+      `vid/${t.dealer}/card.mp4`,
+      h('img.pic', { src: `img/live-${t.dealer}.webp`, alt: '', decoding: 'async', loading: 'lazy' }),
+    ),
+    h('span.kind', 'Blackjack'),
+    h('span.virtual', 'Virtual dealer'),
+    h(
+      'div',
+      h('b', t.name),
+      h('span.now.open', h('i'), h('b', 'Always open')),
+      h('span', `${usd(t.min)} to ${usd(t.max)}`),
+      h('small', `${t.host}, side bets on every hand`),
+    ),
+  );
 /** A live table's card. */
 export function liveRoom(t) {
   const state = h('span.now', { hidden: true }, h('i'), h('b'));

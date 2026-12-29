@@ -1,0 +1,514 @@
+/* The newer originals: Gems, Cases, Balloon, Sic Bo and Dragon Tiger, and the side bets at Blackjack. */
+
+/* ---- Gems ---- */
+.gemtable {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  width: min(100%, 860px);
+  z-index: 2;
+}
+.gemtable > div {
+  min-width: 0;
+  padding: 10px 4px 8px;
+  border-radius: 12px;
+  text-align: center;
+  background: #12151de8;
+  box-shadow: inset 0 0 0 1px #ffffff14;
+}
+.gdots {
+  display: flex;
+  justify-content: center;
+  gap: 1px;
+  margin-bottom: 5px;
+}
+.gdots img {
+  width: 20px;
+  margin-inline: -1px;
+}
+.gemtable small {
+  display: block;
+  font-size: 13px;
+  color: #c3c9d6;
+  white-space: nowrap;
+}
+.gemtable b {
+  font-size: 16px;
+  font-weight: 750;
+}
+.gemtable .on {
+  background: var(--green);
+  color: #04231a;
+}
+.gemtable .near {
+  background: #3a4152;
+}
+.gemtable .on small {
+  color: #04231a;
+}
+
+/* ---- Cases ---- */
+.cslay {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.csreel {
+  position: relative;
+  width: min(100%, 900px);
+  height: 104px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #0b0d12d9;
+  box-shadow: inset 0 0 0 1px #ffffff14;
+  z-index: 2;
+}
+.csrow {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  display: flex;
+  gap: 6px;
+  will-change: transform;
+}
+.csrow:has(> :nth-child(9):last-child) {
+  left: 50%;
+}
+.cstile {
+  flex: none;
+  width: 92px;
+  height: 88px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  border-radius: 11px;
+  background: linear-gradient(#1b1f2a 35%, color-mix(in srgb, var(--c) 42%, #1b1f2a));
+  box-shadow: inset 0 -3px 0 var(--c);
+}
+.cstile img {
+  height: 50px;
+  width: 62px;
+  object-fit: contain;
+}
+.cstile b {
+  font-size: 16px;
+  font-weight: 780;
+}
+.csmark {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 3px;
+  margin-left: -1.5px;
+  background: #fff;
+  box-shadow: 0 0 0 1px #0b0d12;
+}
+.csmark::before,
+.csmark::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  border: 8px solid #0000;
+}
+.csmark::before {
+  top: 0;
+  border-top-color: #fff;
+}
+.csmark::after {
+  bottom: 0;
+  border-bottom-color: #fff;
+}
+.csreel.done .cstile:not(.hit) {
+  opacity: 0.35;
+}
+.csreel.done .csmark {
+  opacity: 0;
+}
+.cstile.hit {
+  box-shadow:
+    inset 0 -3px 0 var(--c),
+    0 0 0 3px #fff;
+}
+.cstable {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+  width: min(100%, 760px);
+  z-index: 2;
+}
+.cstable > div {
+  min-width: 0;
+  padding: 8px 2px 9px;
+  border-radius: 10px;
+  text-align: center;
+  background: #12151de8;
+  box-shadow:
+    inset 0 -3px 0 var(--c),
+    inset 0 0 0 1px #ffffff14;
+}
+.cstable b {
+  display: block;
+  font-size: 16px;
+  font-weight: 750;
+}
+.cstable small {
+  font-size: 13px;
+  color: #c3c9d6;
+}
+.cstable .on {
+  background: #fff;
+  color: var(--ink);
+}
+.cstable .on small {
+  color: #4a5163;
+}
+
+/* ---- Balloon ---- */
+.huge.puff {
+  align-self: start;
+  font-size: min(15cqh, 15cqw, 84px);
+  padding-top: 0.12em;
+}
+.puffs > .view {
+  align-self: end;
+}
+
+/* ---- Sic Bo ---- */
+.scboard {
+  display: grid;
+  gap: 5px;
+  width: min(100%, 860px);
+  z-index: 2;
+}
+.scboard > div {
+  display: grid;
+  gap: 4px;
+}
+.sctop {
+  grid-template-columns: 1.3fr 1fr 1.2fr 1fr 1.3fr;
+}
+.scnum {
+  grid-template-columns: repeat(6, 1fr);
+}
+.sctot {
+  grid-template-columns: repeat(14, 1fr);
+}
+.sc {
+  position: relative;
+  min-width: 0;
+  height: clamp(30px, 6.4cqh, 42px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border-radius: 9px;
+  background: #12151de8;
+  box-shadow: inset 0 0 0 1px #ffffff14;
+  transition: background 0.14s;
+}
+.sc:hover:not(:disabled) {
+  background: #343a48;
+}
+.sc b {
+  font-size: 15px;
+  font-weight: 750;
+}
+.sc small {
+  font-size: 12.5px;
+  color: #c3c9d6;
+}
+.sc img {
+  width: 20px;
+  display: block;
+}
+.sc .pair {
+  display: flex;
+  gap: 2px;
+}
+.sc .pair img {
+  width: 17px;
+}
+.sctot .sc {
+  flex-direction: column;
+  gap: 0;
+  line-height: 1.15;
+  height: clamp(36px, 7.2cqh, 46px);
+}
+.sctot small {
+  font-size: 11.5px;
+}
+.sc.sm {
+  background: #1c4fc4;
+}
+.sc.bg {
+  background: #c51f3b;
+}
+.sc.gold {
+  background: #8a5a12;
+}
+.sc:is(.sm, .bg, .gold) small {
+  color: #fff;
+}
+.sc:is(.sm, .bg, .gold):hover:not(:disabled) {
+  filter: brightness(1.18);
+}
+.sc.won {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 0 0 2px #fff;
+}
+.sc.won:is(*, .sm, .bg, .gold) small {
+  color: #4a5163;
+}
+/* a chip takes the place of the odds, so it never covers the name */
+.sc:has(.stk) small {
+  visibility: hidden;
+}
+.sc .stk {
+  position: absolute;
+  right: 5px;
+  top: 50%;
+  translate: 0 -50%;
+  width: 27px;
+  z-index: 2;
+}
+.sctot .sc .stk {
+  right: auto;
+  top: auto;
+  left: 50%;
+  bottom: -5px;
+  translate: -50% 0;
+  width: 24px;
+}
+.sc .stk b {
+  font-size: 11px !important;
+  line-height: 14px;
+  padding: 0 3px;
+}
+
+/* ---- Dragon Tiger ---- */
+.zones.four {
+  grid-template-columns: 1.25fr 1fr 1fr 1.25fr;
+}
+.zone.dragon:not(.won) {
+  background: #8f1230cc;
+}
+.zone.tiger:not(.won) {
+  background: #8a4a0acc;
+}
+.beads .o,
+.shares .o {
+  background: #a85a0c;
+}
+.beads .r {
+  background: #d11d3d;
+}
+.trail .gd {
+  background: #a85a0c;
+  color: #fff;
+}
+.tag2.e {
+  background: #fff;
+  color: var(--ink);
+}
+
+@media (max-width: 980px) {
+  .stage.is-cloth {
+    --bar: calc(302px + var(--st) + var(--sb));
+    height: clamp(500px, calc(100svh - var(--bar)), 660px);
+  }
+}
+@media (max-width: 640px) {
+  .gemtable {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 5px;
+  }
+  .gemtable > div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    padding: 6px 9px;
+    text-align: left;
+  }
+  .gdots {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+    margin-bottom: 3px;
+  }
+  .gdots img {
+    width: 16px;
+  }
+  .gemtable small {
+    font-size: 12px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .gemtable b {
+    font-size: 14px;
+  }
+  .csreel {
+    height: 88px;
+  }
+  .cstile {
+    width: 76px;
+    height: 72px;
+  }
+  .cstile img {
+    height: 38px;
+  }
+  .cstile b {
+    font-size: 15px;
+  }
+  .cstable {
+    gap: 4px;
+  }
+  .cstable b {
+    font-size: 14.5px;
+  }
+  .cstable small {
+    font-size: 12px;
+  }
+  .sctot {
+    grid-template-columns: repeat(7, 1fr);
+  }
+  .sc {
+    height: 36px;
+    gap: 4px;
+  }
+  .sctot .sc {
+    height: 38px;
+  }
+  .sctop .sc {
+    flex-direction: column;
+    gap: 0;
+    line-height: 1.15;
+    height: 42px;
+  }
+  .sctop b {
+    font-size: 14px;
+  }
+  .sctop small {
+    font-size: 11.5px;
+  }
+  .sc img {
+    width: 18px;
+  }
+  .scnum .sc {
+    flex-direction: column;
+    gap: 1px;
+    height: 40px;
+  }
+  .scnum small {
+    font-size: 11.5px;
+    line-height: 1;
+  }
+  .sc .pair img {
+    width: 16px;
+  }
+  .sc .stk {
+    right: auto;
+    top: auto;
+    left: 50%;
+    bottom: -5px;
+    translate: -50% 0;
+    width: 22px;
+  }
+  .zones.four {
+    gap: 5px;
+  }
+  .zones.four .zone b {
+    font-size: 15px;
+  }
+  .zones.four .zone > span:not(.stk) {
+    font-size: 12px;
+  }
+}
+@media (max-height: 480px) and (min-width: 560px) and (max-width: 980px) {
+  .stage.is-cloth {
+    height: calc(100svh - 66px);
+  }
+  .sclay {
+    grid-template-columns: minmax(0, 0.72fr) minmax(0, 1.28fr);
+    align-items: center;
+  }
+  .sc,
+  .scnum .sc,
+  .sctot .sc,
+  .sctop .sc {
+    height: 33px;
+  }
+  .sctop {
+    grid-template-columns: 1.2fr 0.8fr 1.4fr 0.8fr 1.2fr;
+  }
+  .sctop .sc,
+  .scnum .sc {
+    flex-direction: column;
+    gap: 0;
+    line-height: 1.1;
+  }
+  .sctop b {
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .sctop small {
+    font-size: 11px;
+  }
+  .scnum small {
+    font-size: 11px;
+  }
+  .sc img,
+  .sc .pair img {
+    width: 14px;
+  }
+  .sc .stk {
+    right: auto;
+    top: auto;
+    left: 50%;
+    bottom: -5px;
+    translate: -50% 0;
+    width: 22px;
+  }
+  .sctot {
+    grid-template-columns: repeat(7, 1fr);
+  }
+  .csreel {
+    height: 66px;
+  }
+  .cstile {
+    width: 62px;
+    height: 54px;
+  }
+  .csrow {
+    top: 6px;
+  }
+  .cstile img {
+    height: 28px;
+  }
+  .cstile b {
+    font-size: 13px;
+  }
+  .cstable > div {
+    padding: 3px 2px 5px;
+  }
+  .cstable b {
+    font-size: 13px;
+  }
+  .cstable small {
+    font-size: 11.5px;
+  }
+  .gemtable {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .gemtable > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+  }
+  .gdots {
+    display: none;
+  }
+}
+.sc.won img:not(.stk img) {
+  border-radius: 24%;
+  box-shadow: 0 0 0 1px #aab2c2;
+}

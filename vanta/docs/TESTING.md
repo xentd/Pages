@@ -4,9 +4,9 @@ Run `npm test`. Results below are from 29 December 2026, on Linux with Node 22 a
 
 ## Passed
 
-**Game maths** (`tests/odds.mjs`): every game's return, by exact calculation where one exists and by up to 6 million simulated rounds where it doesn't; all 2,598,960 poker hands; every Blackjack rule; hashing against Node's own; whole-cent rounding on 120,000 payouts; fixed seeds that must always give the same results.
+**Game maths** (`tests/odds.mjs`): every game's return, by exact calculation where one exists and by up to 6 million simulated rounds where it doesn't; all 2,598,960 poker hands; every Blackjack rule; every way the five new originals and both Blackjack side bets can fall, counted exactly; hashing against Node's own; whole-cent rounding on 120,000 payouts; fixed seeds that must always give the same results.
 
-**The slots** (`tests/slots.mjs`): two are worked out exactly. The other four win by touching, falling or holding, so C copies of their rules (`tests/abyss.c`, `tests/more.c`) play them, and the test checks that the copies still use the real numbers and agree with the real rules.
+**The slots** (`tests/slots.mjs`): two are worked out exactly. The other six win by touching, falling, holding or growing, so C copies of their rules (`tests/abyss.c`, `tests/more.c`, `tests/new.c`) play them, and the test checks that the copies still use the real numbers and agree with the real rules.
 
 | Slot | Return | Buying the feature | How |
 | --- | --- | --- | --- |
@@ -16,22 +16,34 @@ Run `npm test`. Results below are from 29 December 2026, on Linux with Node 22 a
 | Wyrmhold | 96.938% ± 0.049 | 95.982% ± 0.015 | 400 million spins, 100 million buys |
 | Fox Storm | 96.108% ± 0.093 | 97.079% ± 0.038 | 250 million spins, 60 million buys |
 | Iron Rush | 96.748% ± 0.048 | 96.549% ± 0.020 | 900 million spins, 200 million buys |
+| Thunderhall | 97.056% ± 0.029 | 95.332% ± 0.030 | 1.2 billion spins, 60 million buys |
+| Tomb of Khepri | 96.870% ± 0.020 | 96.281% ± 0.014 | 1.5 billion spins, 80 million buys |
 
 The ± is one standard error. A real return is very likely, but not certain, to be within two of them.
 
-**The server** (`tests/server.test.mjs`): 52 tests against real servers. Every game replayed from its revealed seed; buying a feature; live tables, where the result stays hidden until betting closes and everyone at the table is settled once; closed countries; hidden information; bad bets; bets, taps and cash-outs sent many times at once; two servers on one database; deposit addresses, networks and counted confirmations; the vault; forged, altered, stale and repeated payment messages; limits, breaks and self-exclusion; two-step codes; roles; cross-site requests; a server killed mid-game; backup and restore; an older database moved up to this version; a database edited by hand; the live-money gate; faked visitor addresses; strangers trying to lock someone out; one-time password resets; provider messages that never arrive; extra coins sent to a used address; notifications; off-site backups sent to a stand-in bucket, encrypted, and restored; start-up refusals; the demo's code never being handed out. A film exists for every line the dealers say.
+| New original or side bet | Return, exactly |
+| --- | --- |
+| Gems | 99.00% |
+| Cases | 98.90% to 99.00% |
+| Balloon | 98.27% to 99.00% |
+| Sic Bo | 96.30% to 97.22%, by spot |
+| Dragon Tiger | 96.15% on every spot |
+| Perfect Pairs | 95.82% |
+| 21+3 | 96.39% |
+
+**The server** (`tests/server.test.mjs`): 53 tests against real servers. Every game replayed from its revealed seed; buying a feature; live tables, where the result stays hidden until betting closes and everyone at the table is settled once; closed countries; hidden information; bad bets; side bets, which can't be placed alone or used to reach a table's minimum; bets, taps and cash-outs sent many times at once; two servers on one database; deposit addresses, networks and counted confirmations; the vault; forged, altered, stale and repeated payment messages; limits, breaks and self-exclusion; two-step codes; roles; cross-site requests; a server killed mid-game; backup and restore; an older database moved up to this version; a database edited by hand; the live-money gate; faked visitor addresses; strangers trying to lock someone out; one-time password resets; provider messages that never arrive; extra coins sent to a used address; notifications; off-site backups sent to a stand-in bucket, encrypted, and restored; start-up refusals; the demo's code never being handed out. A film exists for every line the dealers say.
 
 **Load** (`tests/load.mjs`, run by hand): 300 people playing at once for 20 seconds on two cores, shared with the players themselves. Over 500 bets a second, none refused, half answered in about 0.4 seconds and 99% within 0.85. With 50 people, 63 and 140 milliseconds. The books added up after both.
 
-**In the browser**, on test money: all 15 table and instant games played by pressing their buttons, on a phone size without the server and a desktop size with it, comparing the wallet to the backend each time; both speed tables on both sizes, with the dealers' films playing, and the two original live tables the day before; every new slot's features and every feature buy; joining, depositing, withdrawing, the vault, limits, breaks, reminders and two-step sign-in; no overlapping text on the slots or the fifteen other games at three screen sizes; no faults found by axe's automatic WCAG 2.2 AA checks, apart from low contrast on the Spin button for the moment it's fading in, on the lobby, new slots, live tables, three of the redrawn games, wallet and account; offline play; the 17 checks in the Test lab.
+**In the browser**, on test money: all 20 table and instant games, and the Blackjack Lounge with side bets, played by pressing their buttons, on a phone size without the server and a desktop size with it, comparing the wallet to the backend each time; both speed tables on both sizes, with the dealers' films playing, and the two original live tables the day before; the new slots' free spins and feature buys, and the older slots' the day before; joining, depositing, withdrawing, the vault, limits, breaks, reminders and two-step sign-in; no overlapping text on the slots or older games at three screen sizes, or the five new originals at six; no faults found by axe's automatic WCAG 2.2 AA checks, apart from low contrast on the Spin button for the moment it's fading in, on the lobby, new slots, live tables, three of the redrawn games, wallet and account; offline play; the 17 checks in the Test lab.
 
-Also this time: all 21 games and the live tables on a phone turned sideways, where slots used to run off the screen and live tables hid the cloth; the password reset from the console to signing in; the inbox; and a server that can't be reached, which says so and never turns into the demo.
+Also this time: every new game and the Lounge on a phone turned sideways (the older games were done the day before); the password reset from the console to signing in; the inbox; and a server that can't be reached, which says so and never turns into the demo.
 
-**Loading**, on a simulated slow phone connection (1.6 Mbps, 150 ms, over HTTP/2, five runs): the banner's words appear in 2.1 seconds and nothing on the page moves. The list of start-up files in `index.html` earns its place: without it the words take 2.6 seconds and the largest part of the page settles at 7.4 instead of 2.1.
+**Loading**, on a simulated slow phone connection (1.6 Mbps, 150 ms, over HTTP/2, five runs): the banner's words appear in 2.2 seconds, the largest part of the page settles at 2.6, and nothing moves. Without the list of start-up files in `index.html` that's 2.7 and 8.2.
 
 Wallets from every earlier version, new visitors, damaged saves, and Chrome with 3D switched off were each opened and checked. The page doesn't jump while it loads.
 
-**By eye**: frames from all four dealers' films, and the deposit QR codes, which were also read back by a scanner library.
+**By eye**: frames from all five dealers' films, and the deposit QR codes, which were also read back by a scanner library.
 
 ## Found and fixed
 
@@ -53,6 +65,8 @@ Wallets from every earlier version, new visitors, damaged saves, and Chrome with
 - Poker's pay table covered the lettering on its felt, and Blackjack's cards were laid so tightly that slices of hidden symbols showed.
 - Covers with playing cards showed impossible ones, such as a seven with nine spades. The cards on them are now drawn exactly and placed in the picture.
 - Two styles with the same name broke the new VIP panel.
+- Two class names used by the slots also matched Dice and Limbo, which pushed parts of both out of place.
+- Past results on the live tables' cards were green on red.
 - Buttons, labels and scrolling lists that screen readers and keyboards couldn't use properly.
 
 ## Not run
