@@ -4,7 +4,7 @@ export const TABLES = [
     id: 'lounge',
     look: 'lounge',
     game: 'blackjack',
-    name: 'Blackjack with Nadia',
+    name: 'Blackjack Lounge',
     dealer: 'nadia',
     host: 'Nadia',
     min: 5,
