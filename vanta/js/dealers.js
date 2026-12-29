@@ -63,6 +63,26 @@ const BACCARAT = {
     ]),
   ),
 };
+const BLACKJACK = {
+  hello: 'Welcome to blackjack. I’m Nadia, your virtual dealer.',
+  bets: 'Place your bet, please.',
+  luck: 'Good luck.',
+  move: 'Your move.',
+  second: 'And your next hand.',
+  ace: 'Dealer shows an ace. Insurance?',
+  split: 'Splitting the pair.',
+  double: 'Doubling down. One card.',
+  bj: 'Blackjack! Well played.',
+  dbj: 'Dealer has blackjack.',
+  bjpush: 'Both have blackjack. It’s a push.',
+  bust: 'That’s too many.',
+  dbust: 'Dealer busts. You win.',
+  win: 'You win. Nicely done.',
+  lose: 'Dealer wins this one.',
+  push: 'It’s a push. Your bet comes back.',
+  side: 'And your side bet pays.',
+  ...Object.fromEntries([17, 18, 19, 20, 21].map(n => ['d' + n, `Dealer has ${word(n)}.`])),
+};
 export const DEALERS = {
   elena: { name: 'Elena', lines: ROULETTE },
   marcus: { name: 'Marcus', lines: BACCARAT },
@@ -74,6 +94,7 @@ export const DEALERS = {
     name: 'Daniel',
     lines: { ...BACCARAT, hello: 'Welcome to Speed Baccarat. I’m Daniel, your virtual dealer.' },
   },
+  nadia: { name: 'Nadia', lines: BLACKJACK },
 };
 
 /** The films, kept in memory once fetched so a line never waits for the network. */
