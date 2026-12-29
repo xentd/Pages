@@ -25,6 +25,19 @@ const WORDS = {
     const t = tasksFor(n.week).find(x => x.key === n.key);
     return ['flag', 'Challenge done', t ? `${taskText(t)}. Your prize is ready` : 'Your prize is ready', '#/rewards'];
   },
+  slip: n => {
+    const what = n.n > 1 ? `Your accumulator of ${n.n}` : 'Your football bet';
+    return [
+      'football',
+      n.state === 'won' ? 'Football bet won' : n.state === 'void' ? 'Football bet returned' : 'Football bet lost',
+      n.state === 'won'
+        ? `${what} returned ${cash(n.pay)} in ${n.coin}`
+        : n.state === 'void'
+          ? `The match wasn’t played, so ${cash(n.pay)} is back in your balance`
+          : `${what} for ${cash(n.stake)} didn’t come in`,
+      '#/football/bets',
+    ];
+  },
   device: n => ['lock', 'New sign-in', `${n.device}. If that wasn’t you, change your password`, '#/account/security'],
   password: () => ['lock', 'Password changed', 'Your other devices were signed out', '#/account/security'],
   reset: () => [

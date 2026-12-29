@@ -289,7 +289,7 @@ const TESTS = [
           ...COINS.map(c => `c-${c.id}`),
           ...RANKS.flatMap(r => [`rank-${r.id}`, `m-${r.id}`]),
           'hero-live',
-          'hero-storm',
+          'hero-football',
           'p-target',
           'p-gift',
           'p-shield',

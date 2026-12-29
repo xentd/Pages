@@ -5,6 +5,7 @@ import { randomSeed, sha256hex } from '../core/engine.js';
 import { check, publicView, replay, RuleError, RULES } from '../core/games.js';
 import { COINS, PAY_MAX, PAY_MIN, coinById, netOf } from '../core/coins.js';
 import { LIVE, TOKEN_BET, liveById, tableById } from '../core/catalog.js';
+import { LEAGUES, STALE, SlipError, board, checkSlip, readLeague, seasonOf, settleSlip } from '../core/football.js';
 import { DAY, RAKE_UNIT, rakeback, rankFor, rankPrize, tasksFor, tasksWon, weekOf } from '../core/rewards.js';
 import {
   BREAKS,
@@ -57,6 +58,7 @@ const fresh = () => ({
   vault: {},
   pays: [],
   notices: [],
+  slips: [],
   mended: true,
 });
 /** Brings over a wallet saved by the first version of Vanta. */
@@ -243,31 +245,35 @@ const describe = (r, g) => ({
 /** What a bet on a live table looks like until betting closes. */
 const SECRET = { over: false, staked: 0, view: () => ({}), moves: () => [] };
 const answers = new Map(); // finished rounds, for a request that arrives twice
-function settle(r, g) {
-  s.open = s.open.filter(x => x.code !== r.code);
-  move('settle', r.coin, g.pay, r.code);
-  spend(0, g.pay);
+/** Adds a finished bet to everything that keeps count. */
+function count(game, staked, pay) {
+  spend(0, pay);
   const v = visit();
   v.rounds++;
-  v.staked += g.staked;
-  v.paid += g.pay;
-  const t = (s.totals[r.game] ||= { game: r.game, rounds: 0, staked: 0, paid: 0, won: 0, best: 0, top: 0 });
+  v.staked += staked;
+  v.paid += pay;
+  const t = (s.totals[game] ||= { game, rounds: 0, staked: 0, paid: 0, won: 0, best: 0, top: 0 });
   t.rounds++;
-  t.staked += g.staked;
-  t.paid += g.pay;
-  t.won += g.pay > g.staked ? 1 : 0;
-  t.best = Math.max(t.best, g.pay / g.staked);
-  t.top = Math.max(t.top, g.pay - g.staked);
-  s.rake += rakeback(g.staked, s.wagered);
-  s.wagered += g.staked;
+  t.staked += staked;
+  t.paid += pay;
+  t.won += pay > staked ? 1 : 0;
+  t.best = Math.max(t.best, pay / staked);
+  t.top = Math.max(t.top, pay - staked);
+  s.rake += rakeback(staked, s.wagered);
+  s.wagered += staked;
   week();
   const rank = rankFor(s.wagered);
-  if (rank.i > rankFor(s.wagered - g.staked).i) notify('rank', { rank: rank.name });
-  for (const x of tasksWon(s.week, { game: r.game, stake: g.staked, pay: g.pay }))
+  if (rank.i > rankFor(s.wagered - staked).i) notify('rank', { rank: rank.name });
+  for (const x of tasksWon(s.week, { game, stake: staked, pay }))
     if (!s.tasks[x.key]) {
       s.tasks[x.key] = 'ready';
       notify('task', { key: x.key, week: s.week });
     }
+}
+function settle(r, g) {
+  s.open = s.open.filter(x => x.code !== r.code);
+  move('settle', r.coin, g.pay, r.code);
+  count(r.game, g.staked, g.pay);
   s.bets.unshift({
     i: ++s.id,
     id: r.code,
@@ -439,6 +445,124 @@ function tableBet(b) {
   return play({ ...b, game: liveById[b.id].game }, t);
 }
 
+// ---- football: real matches, read from the same open source the server uses ----
+const SAVED = 'vanta-football';
+const AGAIN = 6e5;
+let boards = {};
+try {
+  boards = JSON.parse(localStorage.getItem(SAVED)) || {};
+} catch {
+  /* private mode, or a damaged save */
+}
+const reading = {};
+async function getJson(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error(`${r.status}`);
+  return r.json();
+}
+/** Whole seasons read since the page opened. Bets are settled from these: the board only shows the last week, and someone
+    can come back long after their match was played. */
+const seasons = {};
+const seasonKey = (league, t) => `${league}-${seasonOf(t)}`;
+/** Reads the season a date falls in, at most once every ten minutes. If the source can't be reached, what was there stays. */
+function readSeason(league, t = now(), forBoard = false) {
+  const key = seasonKey(league, t);
+  const current = key === seasonKey(league, now());
+  const last = seasons[key]?.read || (forBoard && boards[league]?.read) || 0;
+  if (now() - last < AGAIN) return null;
+  return (reading[key] ||= readLeague(getJson, league, t)
+    .then(list => {
+      seasons[key] = { read: now(), list };
+      if (!current) return;
+      boards[league] = { read: now(), list: board(list, now()).map(m => ({ ...m, league })) };
+      try {
+        localStorage.setItem(SAVED, JSON.stringify(boards));
+      } catch {
+        /* full or blocked: it's read again next time */
+      }
+    })
+    .catch(() => {})
+    .finally(() => delete reading[key]));
+}
+const freshBoard = b => !!b && now() - b.read < STALE;
+const matchOf = id => {
+  for (const b of Object.values(boards)) {
+    const m = b.list.find(x => x.id === id);
+    if (m) return m;
+  }
+  return null;
+};
+/** Legs of open bets whose match should have started. */
+const waitedFor = b => (b.state === 'open' ? b.legs.filter(l => !l.state && l.t < now()) : []);
+/** Pays out bets whose matches are over. */
+function settleSlips() {
+  let paid = false;
+  for (const b of s.slips) {
+    const legs = waitedFor(b);
+    // with no fresh copy of the season there's nothing to go on, so nothing is paid or called off
+    if (!legs.length || legs.some(l => !freshBoard(seasons[seasonKey(l.league, l.t)]))) continue;
+    const find = id => {
+      const l = b.legs.find(x => x.m === id);
+      return seasons[seasonKey(l.league, l.t)]?.list.find(m => m.id === id);
+    };
+    const r = settleSlip(b, find, now());
+    if (r.state === 'open') continue;
+    Object.assign(b, r, { settled: now() });
+    move('settle', b.coin, r.pay, b.code);
+    if (r.state === 'void') spend(0, r.pay);
+    else count('football', b.stake, r.pay);
+    notify('slip', { state: r.state, pay: r.pay, stake: b.stake, coin: b.coin, n: b.legs.length });
+    paid = true;
+  }
+  if (!paid) return;
+  save();
+  dispatchEvent(new CustomEvent('vanta:wallet', { detail: structuredClone(wallet()) }));
+}
+async function catchUp() {
+  await Promise.all(s.slips.flatMap(waitedFor).map(l => readSeason(l.league, l.t)));
+  settleSlips();
+}
+setInterval(catchUp, AGAIN / 2);
+setTimeout(catchUp, 1500);
+const slipSeen = b => ({
+  ...b,
+  coin: b.coin.toLowerCase(),
+  // a match that isn't on the board says nothing about how its leg stands
+  legs:
+    b.state === 'open'
+      ? b.legs.map(l => (matchOf(l.m) ? settleSlip({ ...b, legs: [l] }, matchOf, now()).legs[0] : l))
+      : b.legs,
+});
+function placeSlip({ bets, coin }) {
+  if (!Object.values(boards).some(freshBoard)) refuse('Football betting is paused until the fixtures load again');
+  const list = checkSlip(bets, id => (freshBoard(boards[matchOf(id)?.league]) ? matchOf(id) : null), now());
+  const asset = coinOf(coin);
+  const total = list.reduce((a, x) => a + x.stake, 0);
+  allowPlay(total);
+  if (s.slips.filter(b => b.state === 'open').length + list.length > 100)
+    refuse('You can have up to 100 football bets waiting');
+  const made = list.map(x => {
+    const code = randomSeed().slice(0, 12).toUpperCase();
+    move('bet', asset, -x.stake, code);
+    return {
+      id: ++s.id,
+      code,
+      coin: asset,
+      stake: x.stake,
+      most: x.most,
+      pay: 0,
+      state: 'open',
+      t: now(),
+      settled: null,
+      legs: x.legs,
+    };
+  });
+  spend(total, 0);
+  const all = [...made.reverse(), ...s.slips];
+  s.slips = all.filter((b, i) => b.state === 'open' || i < 200);
+  return made.map(slipSeen);
+}
+
 // ---- the cashier ----
 /* The same steps as the server's sandbox: an address, coins seen, blocks counted, money added. Nothing leaves the device,
    and every address starts with SANDBOX, so none can be mistaken for a real one. */
@@ -510,6 +634,17 @@ const GET = {
     ),
   table,
   tables: tablesNow,
+  football: async x => {
+    const id = Object.hasOwn(LEAGUES, String(x.league)) ? x.league : Object.keys(LEAGUES)[0];
+    await readSeason(id, now(), true);
+    const b = boards[id];
+    return { league: id, read: b?.read || 0, open: freshBoard(b), list: b?.list || [] };
+  },
+  slips: async x => {
+    await catchUp();
+    const { list, more } = page(s.slips, x.before, 40);
+    return { list: list.map(slipSeen), more };
+  },
   overview: () => {
     const days = {};
     for (const [h, v] of Object.entries(s.hours)) {
@@ -541,6 +676,7 @@ const GET = {
 const POST = {
   play: b => ({ round: play(b), wallet: wallet() }),
   'table/bet': b => ({ round: tableBet(b), wallet: wallet() }),
+  slip: b => ({ bets: placeSlip(b), wallet: wallet() }),
   move: b => {
     const round = step(b);
     if (round.over) waiting.get(b.code)?.();
@@ -587,7 +723,8 @@ const POST = {
         0,
         1000000 -
           Object.values(s.cash).reduce((a, b) => a + b, 0) -
-          [...s.open, ...s.live].reduce((a, r) => a + r.bet, 0),
+          [...s.open, ...s.live].reduce((a, r) => a + r.bet, 0) -
+          s.slips.reduce((a, b) => a + (b.state === 'open' ? b.stake : 0), 0),
       );
       if (!amount) refuse('Your demo wallet is already full');
     }
@@ -715,6 +852,7 @@ async function run(table, path, arg) {
   } catch (e) {
     if (table === POST && name !== 'wait') s = JSON.parse(before);
     if (e instanceof RuleError) throw new ApiError(e.message, { status: 400 });
+    if (e instanceof SlipError) throw new ApiError(e.message, { status: e.info?.moved ? 409 : 400, ...e.info });
     throw e;
   }
 }
