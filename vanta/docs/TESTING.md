@@ -33,6 +33,14 @@ The ± is one standard error. A real return is very likely, but not certain, to 
 
 **The server** (`tests/server.test.mjs`): 53 tests against real servers. Every game replayed from its revealed seed; buying a feature; live tables, where the result stays hidden until betting closes and everyone at the table is settled once; closed countries; hidden information; bad bets; side bets, which can't be placed alone or used to reach a table's minimum; bets, taps and cash-outs sent many times at once; two servers on one database; deposit addresses, networks and counted confirmations; the vault; forged, altered, stale and repeated payment messages; limits, breaks and self-exclusion; two-step codes; roles; cross-site requests; a server killed mid-game; backup and restore; an older database moved up to this version; a database edited by hand; the live-money gate; faked visitor addresses; strangers trying to lock someone out; one-time password resets; provider messages that never arrive; extra coins sent to a used address; notifications; off-site backups sent to a stand-in bucket, encrypted, and restored; start-up refusals; the demo's code never being handed out. A film exists for every line the dealers say.
 
+**Night Race** (`tests/odds.mjs`): every price in all 24 races, worked out exactly. Each returns 95.25% to 96.00%.
+
+**Football** (`tests/football.test.mjs`): 12 tests. A real server reads a stand-in for OpenLigaDB, which replays the real 2025/26 Bundesliga season in OpenLigaDB's format with the dates moved. Singles, accumulators, called-off matches and corrected kick-offs are settled to the cent; made-up prices, matches and stakes are refused; bets close at kick-off; repeated and simultaneous requests can't bet twice or overspend; limits and breaks apply; bets survive a restart; and old prices are never taken when the source is down.
+
+The prices were tuned on four seasons of six leagues (8,155 matches) and checked on a fifth that wasn't used for tuning (2,007 matches). There, bets given about a 36% chance came in 37.5% of the time, 46% came in 45.8%, 54% came in 53.5% and 63% came in 59.6%. A dollar on every home win would have returned $0.95, and on over 2.5 goals $1.00, against a target of $0.95. A season swings by several cents either way, so these are a check on the method and not a promised return.
+
+In the browser, the demo's bets were placed, left, and settled to the cent on coming back 3, 30 and 200 days later, with the source both down and up.
+
 **Load** (`tests/load.mjs`, run by hand): 300 people playing at once for 20 seconds on two cores, shared with the players themselves. Over 500 bets a second, none refused, half answered in about 0.4 seconds and 99% within 0.85. With 50 people, 63 and 140 milliseconds. The books added up after both.
 
 **In the browser**, on test money: all 20 table and instant games, and the Blackjack Lounge with side bets, played by pressing their buttons, on a phone size without the server and a desktop size with it, comparing the wallet to the backend each time; both speed tables on both sizes, with the dealers' films playing, and the two original live tables the day before; the new slots' free spins and feature buys, and the older slots' the day before; joining, depositing, withdrawing, the vault, limits, breaks, reminders and two-step sign-in; no overlapping text on the slots or older games at three screen sizes, or the five new originals at six; no faults found by axe's automatic WCAG 2.2 AA checks, apart from low contrast on the Spin button for the moment it's fading in, on the lobby, new slots, live tables, three of the redrawn games, wallet and account; offline play; the 17 checks in the Test lab.
@@ -71,6 +79,7 @@ Wallets from every earlier version, new visitors, damaged saves, and Chrome with
 
 ## Not run
 
+- Football against the live source. The test machine can't reach OpenLigaDB, so its format was read by hand from two real rounds and everything else used the stand-in.
 - Real phones, Safari and Firefox. Phone results come from Chrome set to phone sizes.
 - 3D speed on real graphics hardware. The Test lab measures it on your own device.
 - Whether the sounds and voices sound right to a person. They load and play, and speech recognition was used to check the dealers’ words.
