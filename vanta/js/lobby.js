@@ -8,14 +8,17 @@ import { rank, challenges } from './vip.js';
 import { span } from './rewards.js';
 import { account, social } from './social.js';
 import { RANKS } from './core/rewards.js';
-import { liveRoom, moving } from './livecards.js';
+import { hostRoom, liveRoom, moving } from './livecards.js';
 
 const pic = (n, o = {}) => h('img.pic', { src: `img/${n}.webp`, alt: '', decoding: 'async', ...o });
 /** A game card: the game's own picture, with its name in live text. */
 export const tile = (g, o = {}) =>
   h(
     'a.tile',
-    { href: '#/' + g.id, style: `--c:${g.cover};--rim:${g.glow}` },
+    {
+      href: '#/' + g.id,
+      style: `--c:${g.cover};--rim:${g.glow};--long:${Math.max(...g.name.split(' ').map(w => w.length))}`,
+    },
     pic('k-' + g.id, { loading: o.lazy ? 'lazy' : 'eager' }),
     store.state.favs.includes(g.id)
       ? h('span.flag.fav', { title: 'Favourite' }, icon('starred'))
@@ -24,12 +27,14 @@ export const tile = (g, o = {}) =>
     h('span.go-i', icon('play')),
   );
 const table = t =>
-  h(
-    'a.room',
-    { href: `#/${t.game}/${t.id}` },
-    pic('t-' + t.look, { loading: 'lazy' }),
-    h('div', h('b', t.name), h('span', `${usd(t.min)} to ${usd(t.max)}`), h('small', t.note)),
-  );
+  t.dealer
+    ? hostRoom(t)
+    : h(
+        'a.room',
+        { href: `#/${t.game}/${t.id}` },
+        pic('t-' + t.look, { loading: 'lazy' }),
+        h('div', h('b', t.name), h('span', `${usd(t.min)} to ${usd(t.max)}`), h('small', t.note)),
+      );
 
 /** The three banners at the top. [picture, colour, tint of the first line, two lines, words, button, where it goes] */
 function banners() {
@@ -50,7 +55,7 @@ function banners() {
         '#4a0c18',
         '#ffb8a3',
         ['Live tables', 'Take a seat'],
-        'Four virtual dealers, and a new round every half a minute.',
+        'Five virtual dealers talk you through it.',
         'Play live',
         '#/live',
       ],
@@ -66,13 +71,13 @@ function banners() {
         () => (store.ready ? D.wallet() : account()),
       ],
       [
-        'hero-wyrm',
-        '#063d26',
-        '#8dffb9',
-        ['Wake the', 'dragon'],
-        'Up to 117,649 ways, and a multiplier that only climbs.',
-        'Play Wyrmhold',
-        '#/wyrm',
+        'hero-storm',
+        '#10235e',
+        '#9fd4ff',
+        ['Call down', 'the thunder'],
+        'Orbs add together and multiply every win.',
+        'Play Thunderhall',
+        '#/storm',
       ],
     ].map(card),
   );
@@ -382,8 +387,8 @@ export function lobby(tab = 'lobby') {
             q ||
             (tab === 'new' ? x.fresh : tab === 'favs' ? store.state.favs.includes(x.id) : x.cat === tab)),
       ),
-      t = TABLES.filter(has),
-      l = LIVE.filter(has),
+      t = TABLES.filter(x => !x.dealer && has(x)),
+      dealt = [...TABLES.filter(x => x.dealer && has(x)).map(hostRoom), ...LIVE.filter(has).map(liveRoom)],
       home = tab === 'lobby' && !q,
       yours = [...new Set([...store.state.favs, ...store.state.rounds.map(r => r.g)])].slice(0, 12).map(id => byId[id]);
     fill(
@@ -414,7 +419,7 @@ export function lobby(tab = 'lobby') {
               null,
               'slots',
             ),
-            shelf('Live tables', 'cam', 'rooms.lives', l.map(liveRoom), null, 'live'),
+            shelf('Live tables', 'cam', 'rooms.lives', dealt, null, 'live'),
             picks.length > 0 &&
               shelf(
                 'Popular this week',
@@ -426,7 +431,7 @@ export function lobby(tab = 'lobby') {
             vipBand(),
             shelf('Tables', 'table', 'rooms', t.map(table), null, 'tables'),
           ]
-        : (tab === 'live' || q) && l.length > 0 && shelf('Live tables', 'cam', 'rooms.lives', l.map(liveRoom), true),
+        : (tab === 'live' || q) && dealt.length > 0 && shelf('Live tables', 'cam', 'rooms.lives', dealt, true),
       tab === 'live' &&
         !q && [
           h(
@@ -435,13 +440,13 @@ export function lobby(tab = 'lobby') {
               [
                 'clock',
                 'Rounds against the clock',
-                'A new round every half a minute, or about every 20 seconds at the speed tables.',
+                'A new round every half a minute, or about every 20 seconds at the speed tables. The Blackjack Lounge waits for you.',
               ],
               ['shield', 'Sealed before you bet', 'Each result is locked in and its proof shown before betting opens.'],
               [
                 'user',
                 'Virtual dealers',
-                'Elena, Marcus, Maya and Daniel aren’t real people, and they only announce the result.',
+                'Elena, Marcus, Maya, Daniel and Nadia aren’t real people, and they only announce the result.',
               ],
             ].map(([i, a, b]) => h('div', icon(i), h('b', a), h('p', b))),
           ),
@@ -465,7 +470,7 @@ export function lobby(tab = 'lobby') {
       !home && (tab === 'tables' || q) && t.length > 0 && shelf('Tables', 'table', 'rooms', t.map(table), true),
       !g.length &&
         !t.length &&
-        !(l.length && (tab === 'live' || q)) &&
+        !(dealt.length && (tab === 'live' || q)) &&
         h(
           'div.none',
           h('b', tab === 'favs' ? 'No favourites yet' : `Nothing matches “${input.value.trim()}”`),

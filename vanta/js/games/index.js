@@ -13,32 +13,51 @@ import tower from './tower.js';
 import wheel from './wheel.js';
 import coinflip from './coinflip.js';
 import poker from './poker.js';
-import { abyss, fox, rush, sevens, vault, wyrm } from './slots.js';
+import gems from './gems.js';
+import cases from './cases.js';
+import balloon from './balloon.js';
+import sicbo from './sicbo.js';
+import dragontiger from './dragontiger.js';
+import { abyss, fox, rush, sevens, storm, tomb, vault, wyrm } from './slots.js';
 export const GAMES = [
+  storm,
   wyrm,
+  tomb,
   fox,
   rush,
   vault,
   abyss,
   sevens,
+  balloon,
   heist,
   dice,
   mines,
   crash,
+  gems,
+  cases,
   plinko,
   tower,
   blackjack,
   wheel,
   limbo,
   roulette,
+  sicbo,
   coinflip,
   keno,
   poker,
   hilo,
   baccarat,
+  dragontiger,
 ];
 /** Each game's category, its line in the lobby and the colour that lights it. Last, where it differs, the dark its cover fades into. */
 const ABOUT = {
+  storm: ['slots', 'Lightning orbs multiply every win, up to 500×.', '#3a1f7a'],
+  tomb: ['slots', 'One symbol takes over the free spins.', '#a8641a'],
+  gems: ['quick', 'Five stones, seven colours, match them up', '#7a35d6', '#2f0f42'],
+  cases: ['quick', 'Open one and see what’s inside', '#d9702a', '#0f3b42'],
+  balloon: ['quick', 'Pump it up, cash out before it pops', '#e23a4e', '#42150f'],
+  sicbo: ['quick', 'Three dice, thirty-seven ways to bet', '#b3202e', '#42150f'],
+  dragontiger: ['cards', 'One card each, high card wins', '#c23a1c', '#42220f'],
   wyrm: ['slots', 'Up to 117,649 ways, and a multiplier that never comes down.', '#0f5a38'],
   fox: ['slots', 'Clusters that heat the board up to 128×.', '#7a2a6e'],
   rush: ['slots', 'Lock six strongboxes and hold for the Grand.', '#9a4312'],
@@ -64,6 +83,7 @@ const ABOUT = {
 GAMES.forEach(g => {
   [g.cat, g.line, g.glow, g.cover = g.glow] = ABOUT[g.id];
 });
+for (const id of ['gems', 'cases', 'balloon', 'sicbo', 'dragontiger']) GAMES.find(g => g.id === id).fresh = true;
 /** The lobby's categories: [key, icon, name]. */
 export const CATS = [
   ['lobby', 'home', 'All games'],
@@ -77,4 +97,4 @@ export const CATS = [
   ['favs', 'starred', 'Favourites'],
 ];
 export const byId = Object.fromEntries(GAMES.map(g => [g.id, g]));
-export { LIVE, TABLES, liveById, tableById } from '../core/catalog.js';
+export { LIVE, TABLES, liveById, tableById, tablePic } from '../core/catalog.js';

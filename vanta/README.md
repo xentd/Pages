@@ -1,6 +1,6 @@
 # Vanta Casino
 
-An online casino platform: twenty-one original games including six slots, live tables where everyone plays the same round with a dealer who moves and speaks, accounts, a wallet with double-entry books, a cashier and a vault, VIP ranks, safer-play controls and an operator's console. One Node server, one database file, nothing to install.
+An online casino platform: twenty-eight original games including eight slots, live tables where everyone plays the same round with a dealer who moves and speaks, accounts, a wallet with double-entry books, a cashier and a vault, VIP ranks, safer-play controls and an operator's console. One Node server, one database file, nothing to install.
 
 **Vanta has no gambling licence, and real money is switched off.** Everything runs on test money. The database refuses to hold any other kind. [`docs/REAL-MONEY.md`](docs/REAL-MONEY.md) says what has to happen first.
 
@@ -24,9 +24,9 @@ The same files also work as a plain website, which is how GitHub Pages shows it.
 
 | | |
 | --- | --- |
-| **Slots** | Wyrmhold (up to 117,649 ways), Fox Storm (clusters on a board that heats up), Iron Rush (hold and collect), Midnight Vault, Abyss and Ember Sevens. Five sell their feature, with its return shown before you buy |
-| **Live tables** | Roulette and baccarat in shared rounds against the clock, each at two speeds, called by four virtual dealers on film. The lobby shows every table's clock and last results |
-| **Games** | Heist, Dice, Mines, Crash, Plinko, Tower, Blackjack, Wheel, Limbo, Roulette, Coinflip, Keno, Poker, HiLo and Baccarat, plus six tables with their own limits |
+| **Slots** | Thunderhall (lightning orbs that multiply every win), Wyrmhold (up to 117,649 ways), Tomb of Khepri (one symbol fills the free spins), Fox Storm (clusters on a board that heats up), Iron Rush (hold and collect), Midnight Vault, Abyss and Ember Sevens. Seven sell their feature, with its return shown before you buy |
+| **Live tables** | Roulette and baccarat in shared rounds against the clock, each at two speeds, called by four virtual dealers on film. A fifth, Nadia, has a blackjack table that waits for you. The lobby shows every table's clock and last results |
+| **Games** | Heist, Dice, Mines, Crash, Plinko, Tower, Blackjack, Wheel, Limbo, Roulette, Coinflip, Keno, Poker, HiLo, Baccarat, Gems, Cases, Balloon, Sic Bo and Dragon Tiger, plus seven tables with their own limits. Blackjack takes two side bets, Perfect Pairs and 21+3 |
 | **Wallet** | Eight coins on their usual networks, addresses with QR codes, counted confirmations, withdrawals, swaps, a vault and a downloadable statement. All test money |
 | **Account** | Results, every transaction, every bet, sessions, devices, two-step sign-in |
 | **Safer play** | Deposit, loss and spending limits, reminders, breaks and self-exclusion, all enforced by the server |
@@ -50,9 +50,9 @@ The same files also work as a plain website, which is how GitHub Pages shows it.
 | `js/lab.js` | The Test lab: 17 checks that run on the device in your hand |
 | `css/`, `img/`, `sfx/`, `vid/` | Styles, pictures, sounds and the dealers' films |
 
-To add a slot: describe it in `js/core/slots.js` or `slots-more.js`, tune it with `node tests/slots.mjs` and the C players beside it, add its pictures as `img/s-<slot>-<symbol>.webp`, then list it in `js/games/slots.js`.
+To add a slot: describe it in `js/core/slots.js`, `slots-more.js` or `slots-new.js`, tune it with `node tests/slots.mjs` and the C players beside it, add its pictures as `img/s-<slot>-<symbol>.webp`, then list it in `js/games/slots.js`.
 
-To add any other game: write its rules in `js/core/games.js`, its table in `js/games/`, its scene in `js/3d/scenes.js`, then list it in `js/games/index.js`.
+To add any other game: write its rules in `js/core/games.js`, its table in `js/games/`, its scene in `js/3d/scenes.js` or `more.js`, then list it in `js/games/index.js`.
 
 ## Check it
 
