@@ -115,43 +115,48 @@ function raise(row, amount, ref) {
 function finish(row, r) {
   const now = Date.now();
   const a = accounts(row);
-  const mult = r.pay / r.staked;
   post('settle', row.user, row.code, [
     [a.stakes, -r.staked],
     [a.cash, r.pay],
     [a.bank, r.staked - r.pay],
   ]);
   q("UPDATE rounds SET state='done', pay=?, note=?, ended=? WHERE id=?").run(r.pay, r.note, now, row.id);
+  count({
+    user: row.user,
+    book: row.book,
+    season: row.season,
+    visit: row.visit,
+    game: row.game,
+    staked: r.staked,
+    pay: r.pay,
+  });
+}
+/** Adds a finished bet to everything that keeps count: totals, limits, the visit, rank, rakeback and challenges. */
+export function count({ user, book = 'test', season = 0, visit, game, staked, pay }) {
+  const now = Date.now();
+  const mult = pay / staked;
   q(`INSERT INTO totals(user,book,game,rounds,staked,paid,won,best,top) VALUES(?,?,?,1,?,?,?,?,?)
      ON CONFLICT DO UPDATE SET rounds=rounds+1, staked=staked+excluded.staked, paid=paid+excluded.paid, won=won+excluded.won, best=MAX(best,excluded.best), top=MAX(top,excluded.top)`).run(
-    row.user,
-    row.book,
-    row.game,
-    r.staked,
-    r.pay,
-    r.pay > r.staked ? 1 : 0,
+    user,
+    book,
+    game,
+    staked,
+    pay,
+    pay > staked ? 1 : 0,
     mult,
-    Math.max(0, r.pay - r.staked),
+    Math.max(0, pay - staked),
   );
-  if (row.book === 'race')
-    return q('UPDATE race SET rounds=rounds+1, best=MAX(best,?) WHERE week=? AND user=?').run(
-      mult,
-      row.season,
-      row.user,
-    );
-  spend(row.user, { paid: r.pay });
-  q('UPDATE visits SET rounds=rounds+1, staked=staked+?, paid=paid+? WHERE id=?').run(r.staked, r.pay, row.visit);
-  const { wagered } = q('SELECT wagered FROM rewards WHERE user=?').get(row.user);
-  q('UPDATE rewards SET wagered=wagered+?, rake=rake+? WHERE user=?').run(
-    r.staked,
-    rakeback(r.staked, wagered),
-    row.user,
-  );
-  const rank = rankFor(wagered + r.staked);
-  if (rank.id !== rankFor(wagered).id) notify(row.user, 'rank', { rank: rank.name });
-  for (const t of tasksWon(weekOf(now), { game: row.game, stake: r.staked, pay: r.pay }))
-    if (q('INSERT OR IGNORE INTO tasks(user,week,key) VALUES(?,?,?)').run(row.user, weekOf(now), t.key).changes)
-      notify(row.user, 'task', { key: t.key, week: weekOf(now) });
+  if (book === 'race')
+    return q('UPDATE race SET rounds=rounds+1, best=MAX(best,?) WHERE week=? AND user=?').run(mult, season, user);
+  spend(user, { paid: pay });
+  q('UPDATE visits SET rounds=rounds+1, staked=staked+?, paid=paid+? WHERE id=?').run(staked, pay, visit);
+  const { wagered } = q('SELECT wagered FROM rewards WHERE user=?').get(user);
+  q('UPDATE rewards SET wagered=wagered+?, rake=rake+? WHERE user=?').run(staked, rakeback(staked, wagered), user);
+  const rank = rankFor(wagered + staked);
+  if (rank.id !== rankFor(wagered).id) notify(user, 'rank', { rank: rank.name });
+  for (const t of tasksWon(weekOf(now), { game, stake: staked, pay }))
+    if (q('INSERT OR IGNORE INTO tasks(user,week,key) VALUES(?,?,?)').run(user, weekOf(now), t.key).changes)
+      notify(user, 'task', { key: t.key, week: weekOf(now) });
 }
 /** After the step is saved: let waiting pages know, and add the bet to the live list. */
 function announce(row, r) {

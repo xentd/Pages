@@ -70,9 +70,9 @@ export function reconcile() {
     'Book doesn’t add up to zero',
   );
   rows(
-    `SELECT a.book, a.asset, a.season, a.balance held, COALESCE((SELECT SUM(staked) FROM rounds r WHERE r.state='open' AND r.book=a.book AND r.asset=a.asset AND r.season=a.season),0) open
+    `SELECT a.book, a.asset, a.season, a.balance held, COALESCE((SELECT SUM(staked) FROM rounds r WHERE r.state='open' AND r.book=a.book AND r.asset=a.asset AND r.season=a.season),0) + CASE WHEN a.book='test' AND a.season=0 THEN COALESCE((SELECT SUM(stake) FROM slips b WHERE b.state='open' AND b.asset=a.asset),0) ELSE 0 END open
      FROM accounts a WHERE a.kind='stakes' AND held<>open`,
-    'Stakes held don’t match open rounds',
+    'Stakes held don’t match open bets',
   );
   rows(
     `SELECT a.owner, a.asset, a.balance held, COALESCE((SELECT SUM(amount) FROM payments p WHERE p.way='out' AND p.user=a.owner AND p.asset=a.asset AND p.state IN ('review','sending')),0) due

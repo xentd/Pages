@@ -314,6 +314,8 @@ export async function closeAccount(u, b) {
   if (u.excluded) refuse(403, 'You can close the account once your self-exclusion ends');
   if (u.role === 'owner') refuse(403, 'The owner’s account can’t be closed from here');
   if (q("SELECT 1 FROM rounds WHERE user=? AND state='open'").get(u.id)) refuse(400, 'Finish your open games first');
+  if (q("SELECT 1 FROM slips WHERE user=? AND state='open'").get(u.id))
+    refuse(400, 'Wait for your football bets to settle first');
   if (q("SELECT 1 FROM payments WHERE user=? AND state IN ('confirming','review','sending')").get(u.id))
     refuse(400, 'Wait for your payments to finish first');
   atomic(() => {
