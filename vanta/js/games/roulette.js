@@ -35,6 +35,7 @@ export default {
   rtp: '97.3%',
   glow: '#0fa65a',
   chips: true,
+  board: 'roulette',
   size: 'tall',
   how: [
     'Choose a chip, then tap the table to place it. Tap again to add more.',
@@ -110,6 +111,7 @@ export default {
         badge.hidden = false;
         V.win(r.pay > r.bet, '#ffe0a0');
         c.trail(String(n), hue(n));
+        c.landed(n);
         c.finish(r);
         c.lock(false);
         s.mark(k => roulettePays(k, n) > 0);

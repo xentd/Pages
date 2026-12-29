@@ -1875,7 +1875,7 @@ export function table(S, sfx, o = {}) {
   return api;
 }
 /** Where card i of n sits in a fanned hand. */
-export const fan = (i, n, x, z, s = 1, step = 0.46) => ({
+export const fan = (i, n, x, z, s = 1, step = n === 2 ? 1.05 : 0.46) => ({
   x: x + (i - (n - 1) / 2) * step * s,
   y: 0.012 + i * 0.02 * s,
   z: z + i * 0.012,

@@ -9,6 +9,7 @@ export default {
   rtp: '98.9%',
   glow: '#1230c9',
   chips: true,
+  board: 'baccarat',
   felt: true,
   size: 'low',
   how: [
@@ -28,7 +29,7 @@ export default {
       T = scenes.table(S, sfx, {
         felt: '#0d7486',
         shoe: [3.5, 0.5, -2.2],
-        ring: { cz: -5.4, r: 3.7, text: 'TIE PAYS 8 TO 1' },
+        ring: { cz: -5.4, r: 3.7 },
         tray: -3.25,
       }),
       live = h('p.sr', { 'aria-live': 'polite' }),
@@ -116,7 +117,8 @@ export default {
           tag[i].classList.add('w');
           T.spark(X[i], -0.05);
         }
-        c.trail(g.winner[0].toUpperCase() + g.winner.slice(1), r.pay > r.bet && 'w');
+        c.trail(g.winner[0].toUpperCase(), { player: 'pl', banker: 'r', tie: 'g' }[g.winner]);
+        c.landed(g.winner);
         c.finish(r);
         c.lock(false);
         s.mark(k => k === g.winner);

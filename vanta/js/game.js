@@ -3,6 +3,7 @@ import { $, h, fill, icon, money, amt, usd, times, coin, toast, seg, toggle, fie
 import { inCoin, coinById } from './core/coins.js';
 import { payout } from './core/games.js';
 import { account, social } from './social.js';
+import { results } from './results.js';
 import { reminder } from './safer.js';
 import { sfx, stopLoops } from './sound.js';
 import { GAMES, tableById } from './games/index.js';
@@ -86,6 +87,7 @@ export function gamePage(g, tableId, V) {
         ),
       ),
     );
+  const board = g.board && results(g.board, g.id);
   const main = h('button.go', { type: 'button', onclick: () => press() }),
     acts = h('div.f.acts', main),
     betIcon = h('span.bi'),
@@ -205,6 +207,8 @@ export function gamePage(g, tableId, V) {
       game.lock?.(on);
       if (g.auto && g.id !== 'crash' && !c.auto) main.disabled = on;
     },
+    /** Adds a result to the table's past results. */
+    landed: x => board?.add(x),
     trail(t, cls) {
       trail.append(h('span' + (cls ? '.' + cls : ''), t));
       while (trail.children.length > 12) trail.firstChild.remove();
@@ -489,7 +493,7 @@ export function gamePage(g, tableId, V) {
       g.how.map(t => h('li', t)),
     ),
     [b, off1] = bets(g.id);
-  $('#main').append(
+  const page = [
     frame,
     h(
       'section.ginfo',
@@ -511,6 +515,7 @@ export function gamePage(g, tableId, V) {
       ),
       how,
     ),
+    board?.el,
     g.paytable &&
       h(
         'section.paybox',
@@ -523,9 +528,10 @@ export function gamePage(g, tableId, V) {
           ),
         g.paytable(),
       ),
-    shelf('More from Vanta Originals', 'logo', 'games', GAMES.filter(x => x !== g).map(tile)),
+    shelf('More games', 'vanta', 'games', GAMES.filter(x => x !== g).map(tile)),
     b,
-  );
+  ];
+  $('#main').append(...page.filter(Boolean));
 
   const off2 = store.on(k => {
     showBal();

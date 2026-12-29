@@ -34,7 +34,6 @@ export default {
     const T = scenes.table(S, sfx, {
       felt: '#38299a',
       shoe: [4.2, 0.5, -2],
-      ring: { cz: -5.2, r: 3.6, text: 'JACKS OR BETTER' },
     });
     const rows = Object.fromEntries(
       Object.entries(POKER).map(([k, v]) => [
