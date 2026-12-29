@@ -5,6 +5,7 @@ import { q, atomic } from './db.mjs';
 import { config } from './config.mjs';
 import { audit } from './audit.mjs';
 import { newSeeds } from './fair.mjs';
+import { notify } from './notices.mjs';
 import { code, clean, limit, refuse, seal, sha, unseal } from './util.mjs';
 
 const DAY = 864e5;
@@ -198,7 +199,9 @@ export async function confirm(u, { pass, code: two }) {
 export async function login({ name, pass, code: two }, ip, ua) {
   const typed = String(name || '').slice(0, 16);
   limit('login' + ip, 20, 9e5, 'Too many tries. Wait 15 minutes');
-  limit('login:' + typed.toLowerCase(), 10, 9e5, 'Too many tries. Wait 15 minutes');
+  // counted for each place someone is trying from, so a stranger's guesses can't lock the owner of the name out
+  limit(`login:${ip}:${typed.toLowerCase()}`, 10, 9e5, 'Too many tries. Wait 15 minutes');
+  limit('login:' + typed.toLowerCase(), 200, 9e5, 'Too many tries. Wait 15 minutes');
   const u = q("SELECT * FROM users WHERE name=? AND role<>'house'").get(typed);
   const ok = await checkPass(u, pass); // takes the same time whether or not the name exists
   if (!ok || u.status === 'closed') {
@@ -213,8 +216,11 @@ export async function login({ name, pass, code: two }, ip, ua) {
       refuse(401, 'Wrong two-step code', { two: true });
     }
   }
+  const device = deviceName(String(ua || '').slice(0, 300));
+  const known = q('SELECT 1 FROM sessions WHERE user=? AND device=?').get(u.id, device);
   const token = openSession(u.id, ua);
-  audit(u.id, u.id, 'signed in', { device: deviceName(String(ua || '')) });
+  audit(u.id, u.id, 'signed in', { device });
+  if (!known) notify(u.id, 'device', { device });
   return token;
 }
 
@@ -244,7 +250,36 @@ export async function changePassword(u, b) {
     q('UPDATE users SET pass=?, salt=? WHERE id=?').run(hash, salt, u.id);
     q('DELETE FROM sessions WHERE user=? AND id<>?').run(u.id, u.session.id);
     audit(u.id, u.id, 'password changed', {});
+    notify(u.id, 'password');
   });
+}
+/** Lets someone back in with a one-time code from whoever runs this Vanta. Every other device is signed out, and for the
+    next day withdrawals wait for a person to look at them. */
+export async function useReset({ name, reset, next }, ip, ua) {
+  limit('reset' + ip, 8, 9e5, 'Too many tries. Wait 15 minutes');
+  const typed = clean(reset, 40).toUpperCase();
+  const find = () =>
+    q(
+      "SELECT r.*, u.name FROM resets r JOIN users u ON u.id=r.user WHERE r.hash=? AND r.used IS NULL AND r.until>? AND u.name=? AND u.status='active'",
+    ).get(sha(typed), Date.now(), String(name || '').slice(0, 16)) ||
+    refuse(403, 'That code isn’t right, or it has run out');
+  const r = find();
+  goodPassword(next, r.name);
+  const salt = randomBytes(16).toString('hex');
+  const hash = await slot(() => hashPass(next, salt));
+  atomic(() => {
+    find();
+    q('UPDATE resets SET used=? WHERE hash=?').run(Date.now(), r.hash);
+    q('UPDATE users SET pass=?, salt=?, held_until=? WHERE id=?').run(hash, salt, Date.now() + DAY, r.user);
+    if (r.two) {
+      q('UPDATE users SET totp_on=0, totp=NULL WHERE id=?').run(r.user);
+      q('DELETE FROM recovery WHERE user=?').run(r.user);
+    }
+    q('DELETE FROM sessions WHERE user=?').run(r.user);
+    audit(r.user, r.user, 'password reset with a code', { two: !!r.two });
+    notify(r.user, 'reset');
+  });
+  return openSession(r.user, ua);
 }
 export function startTwoStep(u) {
   if (u.totp_on) refuse(400, 'Two-step sign-in is already on');

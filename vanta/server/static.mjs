@@ -29,10 +29,12 @@ function add(path) {
   const type = TYPES[extname(path)];
   if (!type) return;
   const url = '/' + relative('.', path).replaceAll('\\', '/');
+  // the demo's on-device money has no place on the real thing, so it can't be fetched from here at all
+  if (url === '/js/backend/local.js') return;
   let body = readFileSync(full);
   if (url === '/js/config.js')
     body = Buffer.from(
-      "// Written by the server: this copy of Vanta has accounts and a database.\nexport const API = '/api/';\n",
+      "// Written by the server: this copy of Vanta has accounts and a database.\nexport const API = '/api/';\nexport const HOME = '';\n",
     );
   if (url === '/index.html') {
     // the on-device stand-in is never used here, and shared links should point at this copy

@@ -3,7 +3,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHmac, createHash, randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -189,12 +189,281 @@ test('the lobby’s view of the live tables: rounds turn for people looking, and
 test('the page asks for every start-up file at once, and shared links use this copy’s address', async () => {
   const { listed, modules } = await import('./modules.mjs');
   assert.deepEqual(listed().sort(), modules().sort(), 'run node tests/modules.mjs --write');
-  for (const f of listed()) assert.equal((await s.raw('/' + f, { method: 'HEAD' })).status, 200, f);
+  const demo = 'js/backend/local.js';
+  for (const f of listed().filter(f => f !== demo))
+    assert.equal((await s.raw('/' + f, { method: 'HEAD' })).status, 200, f);
+  // the demo can never run by accident here: the page is told where its server is, and the demo's code isn't handed out
+  assert.equal((await s.raw('/' + demo)).status, 404);
+  const names = text => [...text.matchAll(/export const (\w+) = '(.*)'/g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(names(await (await s.raw('/js/config.js')).text()), [
+    ['API', '/api/'],
+    ['HOME', ''],
+  ]);
+  assert.deepEqual(
+    names(readFileSync('js/config.js', 'utf8')).map(n => n[0]),
+    ['API', 'HOME'],
+  );
   assert(!(await (await s.raw('/')).text()).includes('js/backend/local.js'));
   const t = await boot({ SITE_URL: 'https://play.example.com/' });
   const page = await (await t.raw('/')).text();
   assert(page.includes('content="https://play.example.com/img/share.jpg"') && !page.includes('github.io'));
   await t.end();
+});
+
+test('a visitor can’t make up an address to dodge the limits', async () => {
+  const tries = async (env, headers) => {
+    const t = await boot({ TRUST_PROXY: '1', RATE_LIMITS: '1', ...env });
+    const codes = [];
+    for (let i = 0; i < 25; i++)
+      codes.push(
+        (
+          await t
+            .person()
+            .post('login', { name: 'Nobody' + i, pass: 'x' }, { 'x-forwarded-proto': 'http', ...headers(i) })
+        ).status,
+      );
+    await t.end();
+    return codes.filter(c => c === 429).length;
+  };
+  // the host's proxy adds the real address last, after whatever the visitor sent
+  assert.equal(await tries({}, i => ({ 'x-forwarded-for': `9.9.9.${i}, 5.5.5.5` })), 5);
+  assert.equal(await tries({}, i => ({ 'x-forwarded-for': '5.5.5.5', 'x-real-ip': `9.9.9.${i}` })), 5);
+  assert.equal(
+    await tries({ CLIENT_IP_HEADER: 'x-real-ip' }, i => ({ 'x-forwarded-for': `9.9.9.${i}`, 'x-real-ip': '5.5.5.5' })),
+    5,
+  );
+  assert.equal(await tries({}, i => ({ 'x-forwarded-for': `5.5.5.${i}` })), 0, 'different people aren’t held back');
+});
+
+test('a stranger’s wrong guesses don’t lock the owner of a name out', async () => {
+  const t = await boot({ TRUST_PROXY: '1', RATE_LIMITS: '1' });
+  const from = ip => ({ 'x-forwarded-for': ip, 'x-forwarded-proto': 'http' });
+  await t.person().post('signup', { name: 'Victim', pass: PASS, adult: true }, from('1.1.1.1'));
+  let last;
+  for (let i = 0; i < 14; i++)
+    last = await t.person().post('login', { name: 'Victim', pass: 'wrong' + i }, from('6.6.6.6'));
+  assert.equal(last.status, 429);
+  assert.equal((await t.person().post('login', { name: 'Victim', pass: PASS }, from('1.1.1.1'))).status, 200);
+  await t.end();
+});
+
+test('a forgotten password: a one-time code gets the owner back in, and nobody else', async () => {
+  const t = await boot();
+  const [boss, lee, mod] = [t.person(), t.person(), t.person()];
+  await boss.join('Boss', { invite: 'OWNERCODE' });
+  await lee.join('Lee');
+  await mod.join('Mody');
+  await lee.fund(20000);
+  const id = (await boss.get('admin/people')).list.find(p => p.name === 'Lee').id;
+  assert.equal((await mod.post('admin/reset', { id })).status, 403);
+  const first = await boss.post('admin/reset', { id });
+  const { code } = await boss.post('admin/reset', { id });
+  const lost = t.person();
+  const use = (name, reset, next = 'a brand new one 9') => lost.post('reset', { name, reset, next });
+  assert.equal((await use('Lee', first.code)).status, 403, 'a newer code replaces the old one');
+  assert.equal((await use('Mody', code)).status, 403, 'a code only fits its own account');
+  assert.equal((await use('Lee', code, 'short')).status, 400);
+  const both = await Promise.all([use('Lee', code), use('Lee', code)]);
+  assert.deepEqual(both.map(r => r.status).sort(), [200, 403], 'it works once');
+  assert.equal((await lee.get('bets')).status, 401, 'every other device is signed out');
+  assert.equal((await t.person().post('login', { name: 'Lee', pass: PASS })).status, 401);
+  const back = t.person();
+  assert.equal((await back.post('login', { name: 'Lee', pass: 'a brand new one 9' })).status, 200);
+  assert(!JSON.stringify(await boss.get('admin/log')).includes(code), 'the code is never written down');
+  const w = await back.post('withdraw', {
+    coin: 'usdt',
+    amount: 1000,
+    address: 'SANDBOX-LEE1',
+    key: randomUUID(),
+    pass: 'a brand new one 9',
+  });
+  assert.deepEqual([w.payment.state, w.payment.reason], ['review', 'Password reset in the last day']);
+  assert((await back.get('notices')).list.some(n => n.kind === 'reset'));
+  assert.equal(
+    (await boss.post('admin/reset', { id: (await boss.get('admin/people')).list.find(p => p.name === 'Boss').id }))
+      .status,
+    403,
+  );
+  await t.end();
+});
+
+test('payments: lost messages are chased up, more coins to a used address still count, and a repeat never asks twice', async () => {
+  const t = await boot({ SANDBOX_DELAY: '50' });
+  const p = t.person();
+  await p.join('Penny');
+  const a = (await p.post('deposit', { coin: 'usdt', net: 'solana', key: randomUUID() })).payment;
+  await p.post('sandbox/pay', { code: a.code, amount: 5000 });
+  const until = async f => {
+    for (let i = 0; i < 300; i++) {
+      if (await f()) return true;
+      await wait(20);
+    }
+  };
+  assert(await until(async () => (await p.balance()) === 5000));
+  await until(async () => (await p.get('notices')).list.length > 0);
+  await t.stop();
+  // the provider has finished a payment, and the message about it never arrived
+  const db = new DatabaseSync(join(t.dir, 'vanta.db'));
+  const row = db.prepare('SELECT * FROM payments WHERE code=?').get(a.code);
+  db.prepare(
+    "INSERT INTO sandbox(ref,way,asset,amount,address,state,paid,need) VALUES('dep_lost','in','USDT',1000,'SANDBOX-LOST','done',7000,1)",
+  ).run();
+  db.prepare(
+    "INSERT INTO payments(code,key,user,way,book,asset,amount,provider,provider_ref,address,state,made,updated,need,anyway) VALUES('LOSTLOSTLOST','lost-lost',?,'in','test','USDT',1000,'sandbox','dep_lost','SANDBOX-LOST','confirming',1,1,1,1)",
+  ).run(row.user);
+  db.close();
+  const out = spawnSync(
+    process.execPath,
+    [
+      '--no-warnings',
+      '--input-type=module',
+      '-e',
+      `const pay = await import(${JSON.stringify(ROOT + 'server/payments.mjs')});
+       await pay.chase(0); await pay.chase(0);
+       const { sandbox } = await import(${JSON.stringify(ROOT + 'server/sandbox.mjs')});
+       const raw = (id, tx) => JSON.stringify({ id, type: 'deposit.confirmed', ref: ${JSON.stringify(row.provider_ref)}, amount: 300, asset: 'USDT', tx });
+       const { hmacHex } = await import(${JSON.stringify(ROOT + 'server/util.mjs')});
+       const { config } = await import(${JSON.stringify(ROOT + 'server/config.mjs')});
+       const send = (id, tx) => { const t = Date.now(), r = raw(id, tx); pay.webhook('sandbox', { 'vanta-signature': 't=' + t + ',v1=' + hmacHex(hmacHex(config.key, 'sandbox webhook'), t + '.' + r) }, r); };
+       send('m1', 'tx-a'); send('m1', 'tx-a'); send('m2', 'tx-a'); send('m3', 'tx-b'); send('m4', ${JSON.stringify(row.tx)}); send('m5');
+       const { reconcile } = await import(${JSON.stringify(ROOT + 'server/ledger.mjs')});
+       console.log(JSON.stringify(reconcile().faults)); process.exit(0);`,
+    ],
+    { env: { ...process.env, DATA_DIR: t.dir }, encoding: 'utf8' },
+  );
+  assert.equal(out.stdout.trim(), '[]', out.stderr);
+  const back = await boot({ SANDBOX_DELAY: '50' }, t.dir);
+  const q2 = back.person();
+  q2.cookie = p.cookie;
+  assert.equal(await q2.balance(), 5000 + 7000 + 600);
+  const key = randomUUID();
+  const ask = pass => q2.post('withdraw', { coin: 'usdt', amount: 2000, address: 'SANDBOX-PEN1', key, pass });
+  const one = await ask(PASS);
+  assert.equal(one.status, 200, one.error);
+  assert.equal((await ask('')).payment.code, one.payment.code, 'the same request again gets the same answer');
+  assert.equal(await q2.balance(), 10600);
+  assert.equal(back.errors, '');
+  await back.end();
+});
+
+test('notifications and what’s popular come from real play', async () => {
+  const t = await boot();
+  const [a, b] = [t.person(), t.person()];
+  await a.join('Abe');
+  await b.join('Bea');
+  await a.fund(3000000);
+  await b.fund(1000);
+  assert.deepEqual((await a.get('popular')).list, []);
+  await a.play('dice', GOOD.dice, 2500000);
+  const kinds = (await a.get('notices')).list.map(n => n.kind);
+  assert(kinds.includes('payment') && kinds.includes('rank'), kinds.join());
+  assert(
+    (await b.get('notices')).list.every(n => n.kind !== 'rank'),
+    'nobody sees someone else’s',
+  );
+  await a.post('notices/seen');
+  assert((await a.get('notices')).list.every(n => n.seen));
+  assert.equal((await t.person().get('notices')).status, 401);
+  await t.end();
+});
+
+test('off-site backups: signed properly, unreadable without the key, and restorable on an empty disk', async () => {
+  const { createServer } = await import('node:http');
+  const store = new Map();
+  const seen = [];
+  const s3 = createServer(async (req, res) => {
+    const parts = [];
+    for await (const d of req) parts.push(d);
+    const url = new URL(req.url, 'http://x');
+    const name = decodeURIComponent(url.pathname).split('/').slice(2).join('/');
+    seen.push(req.headers.authorization);
+    if (
+      !/^AWS4-HMAC-SHA256 Credential=ID\/\d{8}\/auto\/s3\/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/.test(
+        req.headers.authorization,
+      )
+    )
+      return res.writeHead(403).end('no');
+    if (req.method === 'PUT') store.set(name, Buffer.concat(parts));
+    if (req.method === 'GET' && !name) return res.end([...store.keys()].map(k => `<Key>${k}</Key>`).join(''));
+    if (req.method === 'GET' && !store.has(name)) return res.writeHead(404).end('gone');
+    res.end(req.method === 'GET' ? store.get(name) : '');
+  });
+  await new Promise(f => s3.listen(0, f));
+  const env = {
+    VANTA_KEY: 'ab'.repeat(32),
+    BACKUP_S3_ENDPOINT: `http://127.0.0.1:${s3.address().port}`,
+    BACKUP_S3_BUCKET: 'box',
+    BACKUP_S3_KEY: 'ID',
+    BACKUP_S3_SECRET: 'SECRET',
+  };
+  const t = await boot(env);
+  const boss = t.person();
+  await boss.join('Boss', { invite: 'OWNERCODE' });
+  await boss.fund(4200);
+  const made = await boss.post('admin/backup');
+  assert.equal(made.offsite, true);
+  assert.equal((await boss.get('admin/overview')).offsite.on, true);
+  const [box] = store.values();
+  assert(!box.includes('Boss') && !box.includes('SQLite format'), 'nothing readable leaves the server');
+  await t.end();
+  const empty = mkdtempSync(join(tmpdir(), 'vanta-'));
+  const restore = more =>
+    new Promise(f => {
+      const c = spawn(process.execPath, ['--no-warnings', ROOT + 'server/restore.mjs', 'offsite'], {
+        env: { ...process.env, ...env, DATA_DIR: empty, PORT: '1', ...more },
+      });
+      let text = '';
+      c.stdout.on('data', d => (text += d));
+      c.stderr.on('data', d => (text += d));
+      c.on('exit', code => f({ code, text }));
+    });
+  assert.notEqual((await restore({ VANTA_KEY: 'cd'.repeat(32) })).code, 0, 'the wrong key opens nothing');
+  const r = await restore();
+  assert.equal(r.code, 0, r.text);
+  const again = await boot(env, empty);
+  const back = again.person();
+  assert.equal((await back.post('login', { name: 'Boss', pass: PASS })).status, 200);
+  assert.equal(await back.balance(), 4200);
+  await again.end();
+  s3.close();
+});
+
+test('the signature matches Amazon’s published example', async () => {
+  const { sign } = await import('../server/offsite.mjs');
+  const empty = createHash('sha256').update('').digest('hex');
+  const h = sign({
+    method: 'GET',
+    url: new URL('https://examplebucket.s3.amazonaws.com/test.txt'),
+    headers: { range: 'bytes=0-9', 'x-amz-content-sha256': empty },
+    payload: empty,
+    region: 'us-east-1',
+    key: 'AKIAIOSFODNN7EXAMPLE',
+    secret: 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY',
+    now: new Date('2013-05-24T00:00:00Z'),
+  });
+  assert.match(h.authorization, /Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41$/);
+});
+
+test('a production server won’t start where it would lose people’s accounts', () => {
+  const run = env =>
+    spawnSync(process.execPath, ['--no-warnings', ROOT + 'server/index.mjs'], {
+      env: {
+        PATH: process.env.PATH,
+        NODE_ENV: 'production',
+        DATA_DIR: mkdtempSync(join(tmpdir(), 'vanta-')),
+        PORT: '1',
+        ...env,
+      },
+      encoding: 'utf8',
+      timeout: 5000,
+    });
+  const key = 'ab'.repeat(32);
+  assert.match(run({}).stderr, /Set VANTA_KEY/);
+  assert.match(run({ VANTA_KEY: key, RAILWAY_ENVIRONMENT_ID: 'x' }).stderr, /Add a volume/);
+  assert.match(
+    run({ VANTA_KEY: key, RAILWAY_ENVIRONMENT_ID: 'x', RAILWAY_VOLUME_MOUNT_PATH: '/elsewhere' }).stderr,
+    /on the volume/,
+  );
 });
 
 test('films are served, whole or in the parts Safari asks for', async () => {
@@ -624,7 +893,11 @@ test('a database from the first version of Vanta moves up without losing a bet',
   const db = new DatabaseSync(join(old.dir, 'vanta.db'));
   db.exec(`DROP TRIGGER live_kept; DROP INDEX rounds_live; DROP INDEX rounds_nonce; DROP INDEX rounds_open; ALTER TABLE rounds DROP COLUMN live; DROP TABLE live;
     CREATE UNIQUE INDEX rounds_open ON rounds(user,game,book) WHERE state='open'; PRAGMA user_version=1`);
-  for (const c of ['net', 'tag', 'conf', 'need', 'anyway']) db.exec(`ALTER TABLE payments DROP COLUMN ${c}`);
+  db.exec(
+    'DROP TABLE notices; DROP TABLE resets; DROP INDEX payments_open; DROP INDEX payments_tx; ALTER TABLE users DROP COLUMN held_until',
+  );
+  for (const c of ['net', 'tag', 'conf', 'need', 'anyway', 'chased', 'tx'])
+    db.exec(`ALTER TABLE payments DROP COLUMN ${c}`);
   db.exec('ALTER TABLE sandbox DROP COLUMN need');
   db.close();
   const up = await boot({}, old.dir);
