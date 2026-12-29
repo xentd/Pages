@@ -179,7 +179,7 @@ export function start(u, b, live = null) {
   const race = b.race === true && !live;
   const table = live ? liveById[live.tbl] : b.table ? tableById[b.table] : null;
   if (!live && b.table && (table?.game !== b.game || race)) refuse(400, 'That table doesn’t exist');
-  if (table && (c.stake < table.min * 100 || c.stake > table.max * 100))
+  if (table && (c.main < table.min * 100 || c.stake > table.max * 100))
     refuse(400, `Bets at this table are $${table.min} to $${table.max}`);
   if (policy.slotStake && Object.hasOwn(SLOTS, b.game) && c.stake > policy.slotStake)
     refuse(400, `Slots are limited to ${policy.slotStake / 100} a spin`);

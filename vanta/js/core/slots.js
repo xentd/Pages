@@ -4,6 +4,7 @@
 
 import { SLOT_CAP, pick, linePay, lineWins, sum, find } from './slot-kit.js';
 import { MORE, PLAY_MORE } from './slots-more.js';
+import { NEW, storm, tomb } from './slots-new.js';
 
 export { SLOT_CAP, linePay };
 
@@ -142,6 +143,7 @@ export const SLOTS = {
     free: { need: 4, spins: 10, more: 5, most: 50, pays: [3, 5, 50] },
   },
   ...MORE,
+  ...NEW,
 };
 
 const stops = (S, rnd, from = 0) =>
@@ -290,7 +292,7 @@ function abyss(S, rnd, bought) {
   return { ...out, total };
 }
 
-const PLAY = { sevens, vault, abyss, ...PLAY_MORE };
+const PLAY = { sevens, vault, abyss, ...PLAY_MORE, tomb, storm };
 /** Plays one spin. `bought` goes straight to the feature, for the price in SLOTS[id].buy. */
 export function spin(id, rnd, bought = false) {
   const out = PLAY[id](SLOTS[id], rnd, bought && SLOTS[id].buy > 0);

@@ -133,8 +133,11 @@ export function simulate(id, n, seed = 'slots') {
 function addsUp(id, r) {
   let t = 0;
   for (const s of r.screens) {
+    const before = t;
     if (s.falls) for (const f of s.falls) t += f.wins.reduce((a, w) => a + w.pay * (w.mult || 1), 0) * (f.mult || 1);
     else t += (s.wins || []).reduce((a, w) => a + w.pay, 0) * (s.mult || 1) * (s.wheel || 1);
+    if (s.boost) t = before + (t - before) * s.boost; // the orbs multiply everything the falls won
+    if (s.grow) t += s.grow.pay;
     t += s.gift || 0;
   }
   if (r.hold) {
@@ -155,12 +158,15 @@ check(near(v.rtp, 0.965, 0.0006), `Midnight Vault returns ${pc(v.rtp)} exactly, 
 // abyss.c played 2,500,000,000 drops of this table for 96.4157% (give or take 0.0147%)
 const ABYSS = 0.964157;
 // more.c played these for the returns below. The numbers in brackets are how far off each could be
-const BIG = JSON.parse(readFileSync(new URL('more.json', import.meta.url)));
+const load = f => JSON.parse(readFileSync(new URL(f, import.meta.url)));
+const BIG = load('more.json');
+// and new.c played these two, 2.7 billion spins between them
+const NEW = load('new.json');
 const runs = {
   sevens: [4e5, seven.rtp],
   vault: [6e5, v.rtp],
   abyss: [4e5, ABYSS],
-  ...Object.fromEntries(Object.entries(BIG.spin).map(([id, r]) => [id, [2e5, r.return]])),
+  ...Object.fromEntries(Object.entries({ ...BIG.spin, ...NEW.spin }).map(([id, r]) => [id, [2e5, r.return]])),
 };
 for (const [id, [n, want]] of Object.entries(runs)) {
   const r = simulate(id, n);
@@ -174,17 +180,17 @@ check(
   sha256hex(table).slice(0, 12) === 'fc24207ed3ea',
   'Abyss still has the pay table those billions of drops were played on',
 );
-const header = execFileSync(process.execPath, [fileURLToPath(new URL('more-table.mjs', import.meta.url))], {
-  encoding: 'utf8',
-});
-check(
-  sha256hex(header).slice(0, 12) === BIG.table,
-  'The newer slots still have the numbers those billions were played on',
-);
+for (const [file, want, what] of [
+  ['more-table.mjs', BIG.table, 'Fox Storm, Iron Rush and Wyrmhold still have'],
+  ['new-table.mjs', NEW.table, 'Tomb of Khepri and Thunderhall still have'],
+]) {
+  const header = execFileSync(process.execPath, [fileURLToPath(new URL(file, import.meta.url))], { encoding: 'utf8' });
+  check(sha256hex(header).slice(0, 12) === want, `${what} the numbers those billions were played on`);
+}
 for (const [id, want] of [
   ['vault', v.free / v.open / SLOTS.vault.buy],
   ['abyss', 0.95473], // abyss.c bought it 30,000,000 times, give or take 0.025%
-  ...Object.entries(BIG.buy).map(([id, r]) => [id, r.return]),
+  ...Object.entries({ ...BIG.buy, ...NEW.buy }).map(([id, r]) => [id, r.return]),
 ]) {
   const n = 40000;
   const rnd = quick('buy', id);
@@ -211,7 +217,7 @@ for (const id of Object.keys(SLOTS))
     if (id === 'sevens' && r.total && r.total < 1.6 - 1e-9) small++;
     if (r.total > SLOT_CAP) odd++;
   }
-check(odd === 0, 'What the reels show adds up to the payout on 72,000 spins');
+check(odd === 0, 'What the reels show adds up to the payout on 96,000 spins');
 check(small === 0, 'Every win on Ember Sevens is at least 1.6 times the bet');
 const strips = Object.values(SLOTS).filter(s => s.strips);
 check(
