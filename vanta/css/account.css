@@ -777,6 +777,31 @@ em.race {
   z-index: -1;
   background: linear-gradient(#0000, var(--c) 86%);
 }
+.no3d {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  gap: 10px;
+  max-width: 420px;
+  padding: 26px;
+  border-radius: 18px;
+  background: var(--s1);
+  text-align: center;
+}
+.loading.art .no3d p {
+  position: static;
+  margin: 0;
+  color: var(--soft);
+  font-size: 16px;
+  font-weight: 500;
+}
+.no3d b {
+  font-size: 20px;
+}
+.no3d .row {
+  justify-content: center;
+  margin-top: 6px;
+}
 .loading.art p {
   margin: 0;
   font-size: clamp(34px, 4vw, 54px);

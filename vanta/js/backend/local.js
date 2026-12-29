@@ -4,7 +4,7 @@ import { ApiError } from './error.js';
 import { randomSeed, sha256hex } from '../core/engine.js';
 import { check, publicView, replay, RuleError, RULES } from '../core/games.js';
 import { COINS, PAY_MAX, PAY_MIN, coinById, netOf } from '../core/coins.js';
-import { TOKEN_BET, liveById, tableById } from '../core/catalog.js';
+import { LIVE, TOKEN_BET, liveById, tableById } from '../core/catalog.js';
 import { DAY, RAKE_UNIT, rakeback, rankFor, rankPrize, tasksFor, tasksWon, weekOf } from '../core/rewards.js';
 import {
   BREAKS,
@@ -56,16 +56,19 @@ const fresh = () => ({
   topped: 0,
   vault: {},
   pays: [],
+  mended: true,
 });
 /** Brings over a wallet saved by the first version of Vanta. */
 function older() {
   const o = JSON.parse(localStorage.getItem('vanta-1') || 'null');
   if (!o?.server) return null;
   const s = fresh();
+  const coin = coinById[o.coin] ? o.coin : 'usdt'; // the very first wallet had one balance and no coins
+  const inPlay = (Number(o.balance) || 0) + (Number(o.open) || 0);
   for (const c of COINS)
-    s.cash[c.sym] = Math.max(0, Math.round((c.id === o.coin ? o.balance + (o.open || 0) : o.purse?.[c.id] || 0) * 100));
+    s.cash[c.sym] = Math.max(0, Math.round((c.id === coin ? inPlay : Number(o.purse?.[c.id]) || 0) * 100));
   return Object.assign(s, {
-    coin: o.coin,
+    coin,
     favs: o.favs || [],
     wagered: Math.round((o.wagered || 0) * 100),
     rake: Math.round((o.rake || 0) * 100 * RAKE_UNIT),
@@ -74,9 +77,21 @@ function older() {
     topped: Object.values(s.cash).reduce((a, b) => a + b, 0) - 1000000,
   });
 }
+/** Until 28 December 2026 the very first wallets were brought over empty. This gives those players their balance back, once. */
+function mend(saved) {
+  if (!saved || saved.mended) return saved;
+  saved.mended = true;
+  const o = JSON.parse(localStorage.getItem('vanta-1') || 'null');
+  const lost = o?.server && !coinById[o.coin] ? older() : null;
+  if (!lost) return saved;
+  saved.coin = coinById[saved.coin] ? saved.coin : 'usdt';
+  saved.cash = { ...saved.cash, USDT: (saved.cash?.USDT || 0) + lost.cash.USDT };
+  saved.topped = (saved.topped || 0) + lost.cash.USDT;
+  return saved;
+}
 let s;
 try {
-  s = { ...fresh(), ...(JSON.parse(localStorage.getItem(KEY)) || older()) };
+  s = { ...fresh(), ...(mend(JSON.parse(localStorage.getItem(KEY))) || older()) };
 } catch {
   s = fresh(); // private mode, or a damaged save
 }
@@ -392,6 +407,19 @@ function table({ id }) {
     wallet: wallet(),
   };
 }
+/** Every table at a glance, for the lobby. */
+const tablesNow = () => ({
+  list: LIVE.map(({ id }) => {
+    const t = turn(id);
+    return {
+      id,
+      no: t.no,
+      phase: t.phase,
+      left: (t.phase === 'play' ? t.ends : t.closes) - now(),
+      past: t.past.slice(0, 12),
+    };
+  }),
+});
 function tableBet(b) {
   const t = turn(b.id);
   if (t.no !== b.no || t.phase !== 'bet') refuse('Bets are closed for this round', { late: true });
@@ -467,6 +495,7 @@ const GET = {
       40,
     ),
   table,
+  tables: tablesNow,
   overview: () => {
     const days = {};
     for (const [h, v] of Object.entries(s.hours)) {

@@ -20,6 +20,7 @@ const TYPES = {
   '.wav': 'audio/wav',
   '.txt': 'text/plain; charset=utf-8',
 };
+const PUBLIC = 'https://xentd.github.io/Pages/vanta/'; // the address written into index.html
 const files = new Map();
 /** Only these are ever served. The server's own code, the tests and the data folder aren't on the list. */
 function add(path) {
@@ -28,12 +29,17 @@ function add(path) {
   const type = TYPES[extname(path)];
   if (!type) return;
   const url = '/' + relative('.', path).replaceAll('\\', '/');
-  const body =
-    url === '/js/config.js'
-      ? Buffer.from(
-          "// Written by the server: this copy of Vanta has accounts and a database.\nexport const API = '/api/';\n",
-        )
-      : readFileSync(full);
+  let body = readFileSync(full);
+  if (url === '/js/config.js')
+    body = Buffer.from(
+      "// Written by the server: this copy of Vanta has accounts and a database.\nexport const API = '/api/';\n",
+    );
+  if (url === '/index.html') {
+    // the on-device stand-in is never used here, and shared links should point at this copy
+    let page = body.toString().replace(/ *<link rel="modulepreload" href="js\/backend\/local.js"[^\n]*\n/, '');
+    if (config.url) page = page.replaceAll(PUBLIC, config.url);
+    body = Buffer.from(page);
+  }
   const text = /text|svg|manifest/.test(type);
   files.set(url, { type, body, text, tag: `"${createHash('sha256').update(body).digest('base64url').slice(0, 22)}"` });
 }
