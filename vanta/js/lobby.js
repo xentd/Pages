@@ -8,6 +8,7 @@ import { rank, challenges } from './vip.js';
 import { span } from './rewards.js';
 import { account, social } from './social.js';
 import { START } from './core/coins.js';
+import { liveRoom, moving } from './livecards.js';
 
 const pic = (n, o = {}) => h('img.pic', { src: `img/${n}.webp`, alt: '', decoding: 'async', ...o });
 /** A game card: the game's own picture, with its name in live text. */
@@ -30,38 +31,13 @@ const table = t =>
     h('div', h('b', t.name), h('span', `${usd(t.min)} to ${usd(t.max)}`), h('small', t.note)),
   );
 
-/** A silent loop over a still picture. It loads when it's nearly in view, and not at all on a data saver or with reduced
-    motion on. */
-function moving(src, still) {
-  if (calm() || navigator.connection?.saveData) return still;
-  const v = h('video.pic.loop', { playsinline: true, loop: true, preload: 'none', 'aria-hidden': 'true' });
-  v.muted = true;
-  const eye = new IntersectionObserver(
-    ([e]) => {
-      if (!v.isConnected) return eye.disconnect();
-      if (!e.isIntersecting) return v.pause();
-      if (!v.src) v.src = src;
-      v.play().then(
-        () => v.classList.add('on'),
-        () => {},
-      );
-    },
-    { rootMargin: '80px' },
-  );
-  eye.observe(v);
-  return [still, v];
-}
-/** A live table's card. */
-export const liveRoom = t =>
-  h(
-    'a.room.liveroom',
-    { href: `#/live/${t.id.slice(5)}` },
-    moving(`vid/${t.dealer}/card.mp4`, pic('live-' + t.dealer, { loading: 'lazy' })),
-    h('span.flag', 'Live rounds'),
-    h('div', h('b', t.name), h('span', `${usd(t.min)} to ${usd(t.max)}`), h('small', 'Virtual dealer')),
-  );
-
 const WORDS = { 18: 'Eighteen', 20: 'Twenty', 21: 'Twenty-one', 22: 'Twenty-two' };
+/** A banner picture that waits its turn, so the first screen has the connection to itself. */
+const later = n => {
+  const el = h('img.pic', { alt: '', decoding: 'async' });
+  setTimeout(() => (el.src = `img/${n}.webp`), 1500);
+  return el;
+};
 /** The front banner. It moves on by itself, and stops for good once someone picks a slide. */
 function hero() {
   const surprise = () => {
@@ -131,7 +107,7 @@ function hero() {
       h(
         'div.slide',
         { style: `--c:${c}`, role: 'group', 'aria-label': `${i + 1} of ${S.length}` },
-        i ? pic(img, { loading: 'lazy' }) : moving('vid/elena/hero.mp4', pic(img, { fetchpriority: 'high' })),
+        i ? later(img) : moving('vid/elena/hero.mp4', pic(img, { fetchpriority: 'high' })),
         h('div.hero-t', h(tag, title), h('p', text), h('div.row', acts)),
       ),
     ),
@@ -482,6 +458,26 @@ export function lobby(tab = 'lobby') {
             shelf('Live tables', 'cam', 'rooms.lives', l.map(liveRoom)),
           ]
         : (tab === 'live' || q) && l.length > 0 && shelf('Live tables', 'cam', 'rooms.lives', l.map(liveRoom), true),
+      tab === 'live' &&
+        !q && [
+          h(
+            'div.points',
+            [
+              [
+                'clock',
+                'Rounds against the clock',
+                'A new round every half a minute, or about every 20 seconds at the speed tables.',
+              ],
+              ['shield', 'Sealed before you bet', 'Each result is locked in and its proof shown before betting opens.'],
+              [
+                'user',
+                'Virtual dealers',
+                'Elena, Marcus, Maya and Daniel aren’t real people, and they only announce the result.',
+              ],
+            ].map(([i, a, b]) => h('div', icon(i), h('b', a), h('p', b))),
+          ),
+          shelf('Tables at your own pace', 'table', 'rooms', t.map(table)),
+        ],
       tab !== 'tables' &&
         g.length > 0 &&
         h(

@@ -58,7 +58,7 @@ export const TABLES = [
 export const tableById = Object.fromEntries(TABLES.map(t => [t.id, t]));
 
 /* Live tables: one round at a time, the same result for everyone sitting there. `bet` and `play` are how long each part
-   lasts, in milliseconds. The dealers are virtual, and every page that shows one says so. */
+   lasts, in milliseconds, and `quick` tables spin and deal faster. The dealers are virtual, and every page that shows one says so. */
 export const LIVE = [
   {
     id: 'live-roulette',
@@ -83,6 +83,32 @@ export const LIVE = [
     max: 25000,
     bet: 15000,
     play: 16000,
+  },
+  {
+    id: 'live-speed-roulette',
+    look: 'live-roulette',
+    game: 'roulette',
+    name: 'Speed Roulette',
+    dealer: 'maya',
+    host: 'Maya',
+    min: 1,
+    max: 5000,
+    bet: 9000,
+    play: 11500,
+    quick: true,
+  },
+  {
+    id: 'live-speed-baccarat',
+    look: 'live-baccarat',
+    game: 'baccarat',
+    name: 'Speed Baccarat',
+    dealer: 'daniel',
+    host: 'Daniel',
+    min: 1,
+    max: 10000,
+    bet: 9000,
+    play: 13000,
+    quick: true,
   },
 ];
 export const liveById = Object.fromEntries(LIVE.map(t => [t.id, t]));

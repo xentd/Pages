@@ -11,6 +11,7 @@ import { boot, PASS, ROOT, wait } from './helper.mjs';
 import { replay, RULES } from '../js/core/games.js';
 import { advise, Round } from '../js/core/blackjack.js';
 import { SLOTS } from '../js/core/slots.js';
+import { LIVE } from '../js/core/catalog.js';
 
 let s, owner, ann, bob;
 const GOOD = {
@@ -145,6 +146,55 @@ test('pages are served with strict headers, and server files, tests and data nev
     assert.equal((await s.raw(p)).status, 404, p);
   const part = await s.raw('/sfx/win.mp3', { headers: { range: 'bytes=0-1' } });
   assert.deepEqual([part.status, (await part.arrayBuffer()).byteLength], [206, 2]);
+});
+
+test('the lobby’s view of the live tables: rounds turn for people looking, and no result shows before betting closes', async () => {
+  const t = await boot({ LIVE_PACE: '0.05' });
+  const p = t.person();
+  await p.join('Lola');
+  await p.fund(5000);
+  const first = (await p.get('tables')).list;
+  assert.deepEqual(
+    first.map(x => [x.id, x.phase, x.watching]),
+    LIVE.map(x => [x.id, 'bet', 0]),
+  );
+  // someone looking from the lobby isn't counted as sitting at a table
+  const table = await p.get('table?id=live-roulette');
+  assert.equal((await p.get('tables')).list[0].watching, 1);
+  await p.post('table/bet', {
+    id: table.id,
+    no: table.no,
+    params: { bets: { red: 100 } },
+    coin: 'usdt',
+    key: randomUUID(),
+  });
+  let moved = false;
+  for (let i = 0; i < 80 && !moved; i++) {
+    const { list } = await t.person().get('tables');
+    for (const x of list) {
+      assert.deepEqual(Object.keys(x).sort(), ['id', 'left', 'no', 'past', 'phase', 'watching']);
+      if (x.phase === 'bet')
+        assert(
+          x.past.every(r => r.no < x.no),
+          'an open round’s result is already showing',
+        );
+    }
+    moved = list.every(x => x.past.length > 1);
+    await wait(60);
+  }
+  assert(moved, 'the rounds stopped turning');
+  await t.end();
+});
+
+test('the page asks for every start-up file at once, and shared links use this copy’s address', async () => {
+  const { listed, modules } = await import('./modules.mjs');
+  assert.deepEqual(listed().sort(), modules().sort(), 'run node tests/modules.mjs --write');
+  for (const f of listed()) assert.equal((await s.raw('/' + f, { method: 'HEAD' })).status, 200, f);
+  assert(!(await (await s.raw('/')).text()).includes('js/backend/local.js'));
+  const t = await boot({ SITE_URL: 'https://play.example.com/' });
+  const page = await (await t.raw('/')).text();
+  assert(page.includes('content="https://play.example.com/img/share.jpg"') && !page.includes('github.io'));
+  await t.end();
 });
 
 test('films are served, whole or in the parts Safari asks for', async () => {
@@ -463,7 +513,7 @@ test('live tables: one result for everyone, sealed before the betting, and hidde
   const next = async (p, id) => {
     for (;;) {
       const t = await p.get('table?id=' + id);
-      if (t.phase === 'bet' && t.left > 700) return t;
+      if (t.phase === 'bet' && t.left > LIVE.find(l => l.id === id).bet * 0.08 * 0.75) return t;
       await wait(60);
     }
   };
@@ -480,6 +530,8 @@ test('live tables: one result for everyone, sealed before the betting, and hidde
   for (const [id, a, b] of [
     ['live-roulette', { red: 500, 17: 100 }, { black: 500, 0: 100 }],
     ['live-baccarat', { player: 500, tie: 100 }, { banker: 600 }],
+    ['live-speed-roulette', { red: 500, 17: 100 }, { black: 500, 0: 100 }],
+    ['live-speed-baccarat', { player: 500, tie: 100 }, { banker: 600 }],
   ]) {
     const t = await next(gus, id);
     const cash = (await gus.balance()) + 0;

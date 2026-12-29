@@ -66,6 +66,14 @@ const BACCARAT = {
 export const DEALERS = {
   elena: { name: 'Elena', lines: ROULETTE },
   marcus: { name: 'Marcus', lines: BACCARAT },
+  maya: {
+    name: 'Maya',
+    lines: { ...ROULETTE, hello: 'Welcome to Speed Roulette. I’m Maya, your virtual dealer.' },
+  },
+  daniel: {
+    name: 'Daniel',
+    lines: { ...BACCARAT, hello: 'Welcome to Speed Baccarat. I’m Daniel, your virtual dealer.' },
+  },
 };
 
 /** The films, kept in memory once fetched so a line never waits for the network. */

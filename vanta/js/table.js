@@ -11,7 +11,11 @@ import { byId } from './games/index.js';
 import { rouletteCloth } from './games/roulette.js';
 import { dealer } from './dealers.js';
 import * as D from './dialogs.js';
-import { bets as betsTable, liveRoom } from './lobby.js';
+import { bets as betsTable } from './lobby.js';
+import { chipOf, liveRoom } from './livecards.js';
+
+const CLOTH = { elena: '#0d3b26', maya: '#14244f', marcus: '#0b4a57', daniel: '#0a4331' };
+const FELT = { marcus: '#0d7486', daniel: '#0d5c46' };
 
 const TAU = Math.PI * 2;
 const SLICE = TAU / 37;
@@ -71,7 +75,7 @@ export function tablePage(id, V) {
       ),
     ),
   );
-  const go = h('button.go', { type: 'button', onclick: () => send() });
+  const go = h('button.go', { type: 'button', disabled: true, onclick: () => send() }, 'Place bet');
   const balance = h('b');
   const again = h('button.btn', { type: 'button', onclick: () => repeat() }, 'Same as last time');
   let label = 'Place bet';
@@ -101,7 +105,7 @@ export function tablePage(id, V) {
   let lastBets = null;
   let seenNo = 0;
   const s = spots(c);
-  const cloth = h('div.cloth.' + def.game);
+  const cloth = h('div.cloth.' + def.game, { style: `--cloth:${CLOTH[def.dealer]}` });
   if (def.game === 'roulette') {
     const grid = h('div.rg');
     cloth.append(grid);
@@ -207,7 +211,6 @@ export function tablePage(id, V) {
         W.set(rot, ang, 1);
       });
     return {
-      chipOf: out => h('span.' + hue(out.n), String(out.n)),
       rest(out) {
         ang = rot + WHEEL.indexOf(out.n) * SLICE;
         W.set(rot, ang, 1);
@@ -216,7 +219,7 @@ export function tablePage(id, V) {
       async play(out) {
         host.say('done');
         host.learn(['n' + out.n]);
-        await sleep(2300);
+        await sleep(def.quick ? 1500 : 2300);
         view('cam');
         spinning = true;
         const r0 = rot % TAU;
@@ -227,7 +230,7 @@ export function tablePage(id, V) {
         const hum = loop('roll');
         let q = 0;
         await S.tween(
-          calm() ? 1 : 6600,
+          calm() ? 1 : def.quick ? 4600 : 6600,
           t => {
             const e = 1 - (1 - t) ** 2.6;
             const d = Math.min(1, Math.max(0, (t - 0.62) / 0.3));
@@ -257,7 +260,12 @@ export function tablePage(id, V) {
   function baccaratShow() {
     const X = [-1.15, 1.15];
     const names = ['Player', 'Banker'];
-    const T = V.scenes.table(S, sfx, { felt: '#0d7486', shoe: [3.5, 0.5, -2.2] });
+    const T = V.scenes.table(S, sfx, {
+      felt: FELT[def.dealer],
+      shoe: [3.5, 0.5, -2.2],
+      ring: { cz: -5.4, r: 3.7 },
+      tray: -3.25,
+    });
     const tag = names.map((n, i) => {
       const e = h('span.tag2', n);
       S.label(e, V.V3(X[i], 0, 1.02));
@@ -294,13 +302,12 @@ export function tablePage(id, V) {
       await T.sweep(220);
     };
     return {
-      chipOf: out => h('span.' + { player: 'k', banker: 'r', tie: 'g' }[out.winner], out.winner[0].toUpperCase()),
       rest() {},
       clear,
       async play(g2) {
         host.say('done');
         host.learn(['pthird', 'bthird', 'natural', g2.winner + (g2.winner === 'banker' ? g2.B : g2.P)]);
-        await sleep(2300);
+        await sleep(def.quick ? 1500 : 2300);
         view('cam');
         await clear();
         const seen = [[], []];
@@ -308,9 +315,13 @@ export function tablePage(id, V) {
         const put = async (i, k) => {
           seen[i].push(k);
           held[i].forEach((q, j) => T.move(q, V.scenes.fan(j, seen[i].length, X[i], -0.05)));
-          held[i].push(await T.deal(k, V.scenes.fan(seen[i].length - 1, seen[i].length, X[i], -0.05), { ms: 520 }));
+          held[i].push(
+            await T.deal(k, V.scenes.fan(seen[i].length - 1, seen[i].length, X[i], -0.05), {
+              ms: def.quick ? 340 : 520,
+            }),
+          );
           tag[i].textContent = `${names[i]} ${bacTotal(seen[i])}`;
-          await sleep(160);
+          await sleep(def.quick ? 90 : 160);
         };
         for (const i of [0, 1]) {
           await put(0, g2.player[i]);
@@ -373,7 +384,7 @@ export function tablePage(id, V) {
   const paintPast = list =>
     fill(
       past,
-      list.slice(0, 14).map(r => show.chipOf(r.out)),
+      list.slice(0, 14).map(r => chipOf(def.game, r.out)),
     );
   function finish(x) {
     const rounds = [...mine.values()].filter(r => r.over && !r.shown);

@@ -24,6 +24,8 @@ export const config = {
   port: +(env.PORT || 8787),
   livePace: +(env.LIVE_PACE || 1), // the tests run live tables faster than real time
   data: DATA,
+  /** Where people reach this copy, such as https://play.example.com/, so shared links show the right picture. */
+  url: env.SITE_URL ? new URL(env.SITE_URL).href : '',
   site: resolve(dirname(fileURLToPath(import.meta.url)), '..'),
   key: masterKey(),
   /** Who can open an account: anyone, people with an invite, or nobody. */

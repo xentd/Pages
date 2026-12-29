@@ -13,7 +13,6 @@ export default {
   edge: '0.46%',
   rtp: '99.5%',
   glow: '#5b2be0',
-  fresh: true,
   felt: true,
   size: 'low',
   how: [
@@ -32,7 +31,11 @@ export default {
     let busy = false;
     const S = c.view({ shadow: 6 });
     const { scenes, V3 } = c.V;
-    const T = scenes.table(S, sfx, { felt: '#38299a', shoe: [4.2, 0.5, -2] });
+    const T = scenes.table(S, sfx, {
+      felt: '#38299a',
+      shoe: [4.2, 0.5, -2],
+      ring: { cz: -5.2, r: 3.6, text: 'JACKS OR BETTER' },
+    });
     const rows = Object.fromEntries(
       Object.entries(POKER).map(([k, v]) => [
         k,

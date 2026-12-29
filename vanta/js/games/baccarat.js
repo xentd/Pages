@@ -25,7 +25,12 @@ export default {
     const s = spots(c),
       S = c.view({ shadow: 6 }),
       { scenes, V3 } = c.V,
-      T = scenes.table(S, sfx, { felt: '#0d7486', shoe: [3.5, 0.5, -2.2] }),
+      T = scenes.table(S, sfx, {
+        felt: '#0d7486',
+        shoe: [3.5, 0.5, -2.2],
+        ring: { cz: -5.4, r: 3.7, text: 'TIE PAYS 8 TO 1' },
+        tray: -3.25,
+      }),
       live = h('p.sr', { 'aria-live': 'polite' }),
       z = (k, n, p) => s.spot(k, 'button.zone.' + k, {}, h('b', n), h('span', p)),
       X = [-1.15, 1.15],

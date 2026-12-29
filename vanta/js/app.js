@@ -394,6 +394,21 @@ async function loadGame(g, sub, mineNow, liveTable) {
   try {
     const [V, live2] = await Promise.all([load3d(), liveTable && import('./table.js')]);
     if (mineNow !== ticket) return;
+    if (!liveTable && !V.ready())
+      return fill(
+        wait,
+        h('img.pic', { src: `img/${look}.webp`, alt: '' }),
+        h(
+          'div.no3d',
+          h('b', `${name} needs 3D graphics`),
+          h(
+            'p',
+            'They’re switched off on this device. Turn on hardware acceleration in your browser’s settings, then reload.',
+          ),
+          h('p', 'Live tables work without it.'),
+          h('div.row', h('a.btn.white', { href: '#/live' }, 'Live tables'), h('a.btn.glass', { href: '#/' }, 'Lobby')),
+        ),
+      );
     wait.remove();
     leave = liveTable ? live2.tablePage(liveTable.id, V) : gamePage(g, sub, V);
   } catch (e) {

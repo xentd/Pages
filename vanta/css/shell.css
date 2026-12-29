@@ -1264,6 +1264,11 @@ main {
   width: 18px;
   height: 18px;
 }
+/* nothing below the page until there is a page, so it never jumps while loading */
+main:empty ~ .foot,
+.dock:empty {
+  display: none;
+}
 .foot {
   margin-top: 40px;
   padding: 34px var(--pad) 40px;

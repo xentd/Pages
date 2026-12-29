@@ -28,7 +28,7 @@ export default {
     let taps = Promise.resolve();
     const { S, T, pads, cells } = board(
       c,
-      { cols: 5, rows: 5, face: '#ff8a3d', live: '#ff9a55', open: '#3a1a0a', base: '#6b2c0c', trim: '#ffb27a' },
+      { cols: 5, rows: 5, face: '#9c4416', live: '#c25a1e', open: '#241008', base: '#1d120c' },
       i => `Tile ${i + 1}`,
       i => tap(i),
     );

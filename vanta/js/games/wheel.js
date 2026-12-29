@@ -24,7 +24,6 @@ export default {
   rtp: '99%',
   glow: '#ff4a1f',
   auto: true,
-  fresh: true,
   how: [
     'Pick a risk level and how many slots the wheel has, then spin.',
     'Every slot is equally likely. The slot under the pointer multiplies your bet.',

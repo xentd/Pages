@@ -1,6 +1,6 @@
 # Testing
 
-Run `npm test`. Results below are from 28 December 2026, on Linux with Node 22 and Chrome.
+Run `npm test`. Results below are from 29 December 2026, on Linux with Node 22 and Chrome.
 
 ## Passed
 
@@ -19,11 +19,13 @@ Run `npm test`. Results below are from 28 December 2026, on Linux with Node 22 a
 
 The ± is one standard error. A real return is very likely, but not certain, to be within two of them.
 
-**The server** (`tests/server.test.mjs`): 42 tests against real servers. Every game replayed from its revealed seed; buying a feature; live tables, where the result stays hidden until betting closes and everyone at the table is settled once; closed countries; hidden information; bad bets; bets, taps and cash-outs sent many times at once; two servers on one database; deposit addresses, networks and counted confirmations; the vault; forged, altered, stale and repeated payment messages; limits, breaks and self-exclusion; two-step codes; roles; cross-site requests; a server killed mid-game; backup and restore; an older database moved up to this version; a database edited by hand; the live-money gate. A film exists for every line the dealers say.
+**The server** (`tests/server.test.mjs`): 44 tests against real servers. Every game replayed from its revealed seed; buying a feature; live tables, where the result stays hidden until betting closes and everyone at the table is settled once; closed countries; hidden information; bad bets; bets, taps and cash-outs sent many times at once; two servers on one database; deposit addresses, networks and counted confirmations; the vault; forged, altered, stale and repeated payment messages; limits, breaks and self-exclusion; two-step codes; roles; cross-site requests; a server killed mid-game; backup and restore; an older database moved up to this version; a database edited by hand; the live-money gate. A film exists for every line the dealers say.
 
-**In the browser**, on test money: all 15 table and instant games played by pressing their buttons, on a phone size without the server and a desktop size with it, comparing the wallet to the backend each time; both live tables, with the dealers' films playing; every new slot's features and every feature buy; joining, depositing, withdrawing, the vault, limits, breaks, reminders and two-step sign-in; no overlapping text on the three new slots at three screen sizes; no faults found by axe's automatic WCAG 2.2 AA checks on the lobby, new slots, live tables, wallet and account; offline play; the 17 checks in the Test lab.
+**In the browser**, on test money: all 15 table and instant games played by pressing their buttons, on a phone size without the server and a desktop size with it, comparing the wallet to the backend each time; both speed tables on both sizes, with the dealers' films playing, and the two original live tables the day before; every new slot's features and every feature buy; joining, depositing, withdrawing, the vault, limits, breaks, reminders and two-step sign-in; no overlapping text on the slots or the fifteen other games at three screen sizes; no faults found by axe's automatic WCAG 2.2 AA checks on the lobby, new slots, live tables, three of the redrawn games, wallet and account; offline play; the 17 checks in the Test lab.
 
-**By eye**: all 85 dealer films, and the deposit QR codes, which were also read back by a scanner library.
+Wallets from every earlier version, new visitors, damaged saves, and Chrome with 3D switched off were each opened and checked. The page doesn't jump while it loads.
+
+**By eye**: frames from all four dealers' films, and the deposit QR codes, which were also read back by a scanner library.
 
 ## Found and fixed
 
@@ -34,6 +36,10 @@ The ± is one standard error. A real return is very likely, but not certain, to 
 - Abyss was too small to read on a phone with the browser's bars showing.
 - A running slot total said “Won” while it was still less than the bet. It says “Paid”.
 - Leaving a game part way through ended it. Rounds now wait for you.
+- Wallets saved by the very first version were brought over with nothing in them. They keep their balance now, and anyone who lost theirs gets it back.
+- The footer flashed up before the lobby and pushed the page about.
+- Without 3D graphics, a warning was printed over the dealer and slots could be spun on empty reels. Live tables now work without 3D, and the other games say what they need.
+- Shared links had no picture and an out-of-date description.
 - The server had never been told about the dealers' films, so its copy of the site couldn't play them.
 - A feature bought with a badly sized bet crashed the request. It's now refused.
 - Midnight Vault's bought free spins were labelled 95.4% and return 96.0%.

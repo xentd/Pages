@@ -379,16 +379,8 @@ export class Stage {
     this.dead = false;
     this.kick = 0;
     this.speed = () => 1;
-    this.ok = ready();
-    if (!this.ok) {
-      host.append(
-        Object.assign(document.createElement('p'), {
-          className: 'nogl',
-          textContent:
-            'This game needs 3D graphics. Turn on hardware acceleration in your browser settings, then reload.',
-        }),
-      );
-    }
+    this.ok = ready(); // without 3D, live tables carry on with the dealer and the results
+    this.fx = { burst() {} };
     const s = (this.scene = new T.Scene());
     this.cam = new T.PerspectiveCamera(this.o.fov, 1, 0.1, 200);
     if (!this.ok) return;
