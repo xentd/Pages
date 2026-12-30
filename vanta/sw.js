@@ -1,6 +1,6 @@
 /* Pages and code come from the network first, so an update shows straight away; the cache is only for playing offline.
    Pictures, sounds and fonts come from the cache first and refresh quietly behind it. */
-const CACHE = 'vanta-12';
+const CACHE = 'vanta-13';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e =>
   e.waitUntil(

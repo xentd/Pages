@@ -35,11 +35,15 @@ The ± is one standard error. A real return is very likely, but not certain, to 
 
 **Night Race** (`tests/odds.mjs`): every price in all 24 races, worked out exactly. Each returns 95.25% to 96.00%.
 
-**Football** (`tests/football.test.mjs`): 12 tests. A real server reads a stand-in for OpenLigaDB, which replays the real 2025/26 Bundesliga season in OpenLigaDB's format with the dates moved. Singles, accumulators, called-off matches and corrected kick-offs are settled to the cent; made-up prices, matches and stakes are refused; bets close at kick-off; repeated and simultaneous requests can't bet twice or overspend; limits and breaks apply; bets survive a restart; and old prices are never taken when the source is down.
+**Football** (`tests/football.test.mjs`): 13 tests. A real server reads a stand-in for OpenLigaDB, which replays the real 2025/26 Bundesliga season in OpenLigaDB's format with the dates moved. Singles, accumulators, called-off matches and corrected kick-offs are settled to the cent; made-up prices, matches and stakes are refused; bets close at kick-off; repeated and simultaneous requests can't bet twice or overspend; limits and breaks apply; bets survive a restart; and old prices are never taken when the source is down.
 
-The prices were tuned on four seasons of six leagues (8,155 matches) and checked on a fifth that wasn't used for tuning (2,007 matches). There, bets given about a 36% chance came in 37.5% of the time, 46% came in 45.8%, 54% came in 53.5% and 63% came in 59.6%. A dollar on every home win would have returned $0.95, and on over 2.5 goals $1.00, against a target of $0.95. A season swings by several cents either way, so these are a check on the method and not a promised return.
+The prices were tuned on four seasons of seven leagues (9,199 matches) and checked on a fifth season that wasn't used for tuning (2,061 matches). Adding last season's strengths cut the error on that fifth season from 1.0253 to 1.0176 (log loss, lower is better). Results given about a 35% chance happened 36.4% of the time, 45% happened 42.7%, 55% happened 52.6% and 64% happened 66.8%. A dollar on every home win would have returned $0.96, against a target of $0.95. Total goals and both teams to score are weaker: over 2.5 goals would have returned $1.00 and under 2.5 $0.90. A season swings by several cents either way, so this is a check on the method and not a promised return.
+
+Against the live source on 29 December 2026, all 1,372 matches in the four leagues were read and none was over a day late with no score. The Premier League table it gives matched a separately published one, and so did the next round's kick-off times. The server took a bet on a real match, and that day's three real Premier League scores settled correctly.
 
 In the browser, the demo's bets were placed, left, and settled to the cent on coming back 3, 30 and 200 days later, with the source both down and up.
+
+**Safari's engine.** Ten pages, all 29 games and three live tables were opened at phone width in WebKitGTK 2.52, which shares its engine with Safari, and one round was started in every game. No script errors, missing pictures or sideways overflow. It isn't an iPhone: sound, video playback, touch and speed can still differ there.
 
 **Load** (`tests/load.mjs`, run by hand): 300 people playing at once for 20 seconds on two cores, shared with the players themselves. Over 500 bets a second, none refused, half answered in about 0.4 seconds and 99% within 0.85. With 50 people, 63 and 140 milliseconds. The books added up after both.
 
@@ -79,8 +83,8 @@ Wallets from every earlier version, new visitors, damaged saves, and Chrome with
 
 ## Not run
 
-- Football against the live source. The test machine can't reach OpenLigaDB, so its format was read by hand from two real rounds and everything else used the stand-in.
-- Real phones, Safari and Firefox. Phone results come from Chrome set to phone sizes.
+- A bet on a real match from placing to paying out, on one server left running. The two halves were tested separately.
+- Real phones, Safari itself and Firefox. Phone results come from Chrome set to phone sizes.
 - 3D speed on real graphics hardware. The Test lab measures it on your own device.
 - Whether the sounds and voices sound right to a person. They load and play, and speech recognition was used to check the dealers’ words.
 - Real people sharing a live table over the internet.

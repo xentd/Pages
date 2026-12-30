@@ -5,7 +5,17 @@ import { randomSeed, sha256hex } from '../core/engine.js';
 import { check, publicView, replay, RuleError, RULES } from '../core/games.js';
 import { COINS, PAY_MAX, PAY_MIN, coinById, netOf } from '../core/coins.js';
 import { LIVE, TOKEN_BET, liveById, tableById } from '../core/catalog.js';
-import { LEAGUES, STALE, SlipError, board, checkSlip, readLeague, seasonOf, settleSlip } from '../core/football.js';
+import {
+  LEAGUES,
+  STALE,
+  SlipError,
+  board,
+  checkSlip,
+  readLeague,
+  seasonOf,
+  settleSlip,
+  standings,
+} from '../core/football.js';
 import { DAY, RAKE_UNIT, rakeback, rankFor, rankPrize, tasksFor, tasksWon, weekOf } from '../core/rewards.js';
 import {
   BREAKS,
@@ -446,7 +456,7 @@ function tableBet(b) {
 }
 
 // ---- football: real matches, read from the same open source the server uses ----
-const SAVED = 'vanta-football';
+const SAVED = 'vanta-football-2';
 const AGAIN = 6e5;
 let boards = {};
 try {
@@ -474,7 +484,11 @@ function readSeason(league, t = now(), forBoard = false) {
     .then(list => {
       seasons[key] = { read: now(), list };
       if (!current) return;
-      boards[league] = { read: now(), list: board(list, now()).map(m => ({ ...m, league })) };
+      boards[league] = {
+        read: now(),
+        list: board(list, now(), league).map(m => ({ ...m, league })),
+        table: standings(list),
+      };
       try {
         localStorage.setItem(SAVED, JSON.stringify(boards));
       } catch {
@@ -638,7 +652,7 @@ const GET = {
     const id = Object.hasOwn(LEAGUES, String(x.league)) ? x.league : Object.keys(LEAGUES)[0];
     await readSeason(id, now(), true);
     const b = boards[id];
-    return { league: id, read: b?.read || 0, open: freshBoard(b), list: b?.list || [] };
+    return { league: id, read: b?.read || 0, open: freshBoard(b), list: b?.list || [], table: b?.table || [] };
   },
   slips: async x => {
     await catchUp();
