@@ -1,6 +1,6 @@
 # Testing
 
-Run `npm test`. Results below are from 29 December 2026, on Linux with Node 22 and Chrome.
+Run `npm test`. Results below are from 29 and 30 December 2026, on Linux with Node 22 and Chrome.
 
 ## Passed
 
@@ -35,6 +35,10 @@ The ± is one standard error. A real return is very likely, but not certain, to 
 
 **Night Race** (`tests/odds.mjs`): every price in all 24 races, worked out exactly. Each returns 95.25% to 96.00%.
 
+**Three Card Poker** (`tests/odds.mjs`): every hand against every dealer hand, 407 million pairs. The ante returns 96.627% and Pair Plus 97.683%. Queen, six, four is confirmed as the exact line where matching the ante starts to pay.
+
+**Casino Hold'em**: the hand rankings match all 2,598,960 five-card deals, and seven-card hands match the best of their 21 fives. The house edge can't be counted in full, so `tests/holdem-edge.c` measures it: a billion deals played by always calling, plus the exact saving from folding on 30,000 sampled hands. It came to 2.160% of the ante, give or take 0.18, folding 18% of hands. That needs the best choice every time, which most players won't make.
+
 **Football** (`tests/football.test.mjs`): 13 tests. A real server reads a stand-in for OpenLigaDB, which replays the real 2025/26 Bundesliga season in OpenLigaDB's format with the dates moved. Singles, accumulators, called-off matches and corrected kick-offs are settled to the cent; made-up prices, matches and stakes are refused; bets close at kick-off; repeated and simultaneous requests can't bet twice or overspend; limits and breaks apply; bets survive a restart; and old prices are never taken when the source is down.
 
 The prices were tuned on four seasons of seven leagues (9,199 matches) and checked on a fifth season that wasn't used for tuning (2,061 matches). Adding last season's strengths cut the error on that fifth season from 1.0253 to 1.0176 (log loss, lower is better). Results given about a 35% chance happened 36.4% of the time, 45% happened 42.7%, 55% happened 52.6% and 64% happened 66.8%. A dollar on every home win would have returned $0.96, against a target of $0.95. Total goals and both teams to score are weaker: over 2.5 goals would have returned $1.00 and under 2.5 $0.90. A season swings by several cents either way, so this is a check on the method and not a promised return.
@@ -43,7 +47,7 @@ Against the live source on 29 December 2026, all 1,372 matches in the four leagu
 
 In the browser, the demo's bets were placed, left, and settled to the cent on coming back 3, 30 and 200 days later, with the source both down and up.
 
-**Safari's engine.** Ten pages, all 29 games and three live tables were opened at phone width in WebKitGTK 2.52, which shares its engine with Safari, and one round was started in every game. No script errors, missing pictures or sideways overflow. It isn't an iPhone: sound, video playback, touch and speed can still differ there.
+**Safari's engine.** Ten pages, all 31 games and three live tables were opened at phone width in WebKitGTK 2.52, which shares its engine with Safari, and one round was started in every game. No script errors, missing pictures or sideways overflow. It isn't an iPhone: sound, video playback, touch and speed can still differ there.
 
 **Load** (`tests/load.mjs`, run by hand): 300 people playing at once for 20 seconds on two cores, shared with the players themselves. Over 500 bets a second, none refused, half answered in about 0.4 seconds and 99% within 0.85. With 50 people, 63 and 140 milliseconds. The books added up after both.
 
