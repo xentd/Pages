@@ -29,6 +29,8 @@ const GOOD = {
   hilo: {},
   poker: {},
   blackjack: {},
+  three: { plus: 40 },
+  holdem: {},
   crash: { auto: 1.5, pace: 2.5 },
   sevens: {},
   vault: {},
@@ -639,6 +641,11 @@ test('the page is never told more than the player may know', async () => {
   await see('tower', ['plan', 'hit']);
   await see('heist', ['safe']);
   await see('poker', ['hand2', 'deck']);
+  await see('three', ['dealer', 'dealerName', 'deck']);
+  await see('holdem', ['dealer', 'dealerName', 'deck']);
+  const h = (await ann.play('holdem', {}, 100)).round;
+  assert.equal(h.view.board.length, 3, 'the last two cards stay hidden');
+  await finish(ann, h);
   await see('balloon', ['safe']);
   for (let i = 0; i < 12; i++) {
     const { round } = await ann.play('blackjack', {}, 100);
@@ -680,6 +687,9 @@ test('bad bets and moves are refused and cost nothing', async () => {
     ['sicbo', { bets: { s7: 100 } }],
     ['sicbo', { bets: { big: 1, __proto__x: 5 } }],
     ['dragontiger', { bets: { dragon: -100, tiger: 200 } }],
+    ['three', { plus: -5 }, 100],
+    ['three', { plus: 0.5 }, 100],
+    ['three', { plus: 100 }, 100],
     ['blackjack', { pairs: -5 }, 100],
     ['blackjack', { pairs: 0.5 }, 100],
     ['blackjack', { pairs: 100 }, 100],

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import * as E from '../js/core/engine.js';
 import { Round, advise, DECKS, MAX_HANDS } from '../js/core/blackjack.js';
 import * as V from '../js/core/racing.js';
+import * as P from '../js/core/poker.js';
 import * as M from '../js/core/more.js';
 
 for (const s of ['', 'abc', 'x'.repeat(55), 'y'.repeat(56), 'z'.repeat(64), 'q'.repeat(300)])
@@ -118,6 +119,78 @@ show('Roulette', 36 / 37);
     'Jacks or better': 337920,
   });
   console.log('Poker hands match all 2,598,960 deals');
+}
+{
+  // Three Card Poker: every hand the player can have against every hand the dealer can have
+  const deck = [...Array(52).keys()].map(E.deckCard);
+  const all = [];
+  const n = {};
+  for (let a = 0; a < 52; a++)
+    for (let b = a + 1; b < 52; b++)
+      for (let c = b + 1; c < 52; c++) {
+        const v = P.three([deck[a], deck[b], deck[c]]);
+        all.push([a, b, c, v]);
+        n[P.threeName(v)] = (n[P.threeName(v)] || 0) + 1;
+      }
+  assert.deepEqual(n, {
+    'Straight flush': 48,
+    'Three of a kind': 52,
+    Straight: 720,
+    Flush: 1096,
+    Pair: 3744,
+    'High card': 16440,
+  });
+  const plus = Object.entries(P.PLUS).reduce((t, [k, v]) => t + n[k] * (v + 1), 0) / all.length;
+  let back = 0;
+  for (const [a, b, c, v] of all) {
+    let sum = 0;
+    let deals = 0;
+    for (const [x, y, z, w] of all) {
+      if (x === a || x === b || x === c || y === a || y === b || y === c || z === a || z === b || z === c) continue;
+      deals++;
+      sum += P.threeBack(1, v, w);
+    }
+    assert.equal(deals, 18424);
+    const play = sum / deals - 1; // what comes back, less the play bet
+    assert.equal(play > 0, P.threePlay(v), 'queen, six, four is exactly where matching the ante starts to pay');
+    back += Math.max(play, 0);
+  }
+  show('Three Card Poker, ante', back / all.length);
+  show('Three Card Poker, Pair Plus', plus);
+  assert(Math.abs(back / all.length - 0.96627) < 1e-5 && Math.abs(plus - 0.97683) < 1e-5);
+}
+{
+  // Hold'em: all 2,598,960 five-card hands, and seven cards against the best of their 21 fives
+  const deck = [...Array(52).keys()].map(E.deckCard);
+  const n = {};
+  for (let a = 0; a < 52; a++)
+    for (let b = a + 1; b < 52; b++)
+      for (let c = b + 1; c < 52; c++)
+        for (let d = c + 1; d < 52; d++)
+          for (let e = d + 1; e < 52; e++) {
+            const k = P.holdemName(P.best([deck[a], deck[b], deck[c], deck[d], deck[e]]));
+            n[k] = (n[k] || 0) + 1;
+          }
+  assert.deepEqual(n, {
+    'Royal flush': 4,
+    'Straight flush': 36,
+    'Four of a kind': 624,
+    'Full house': 3744,
+    Flush: 5108,
+    Straight: 10200,
+    'Three of a kind': 54912,
+    'Two pair': 123552,
+    Pair: 1098240,
+    'High card': 1302540,
+  });
+  for (let i = 0; i < 60000; i++) {
+    const seven = E.sample(Math.random, 52, 7).map(E.deckCard);
+    let top = 0;
+    for (let a = 0; a < 7; a++)
+      for (let b = a + 1; b < 7; b++) top = Math.max(top, P.best(seven.filter((_, k) => k !== a && k !== b)));
+    assert.equal(P.best(seven), top, JSON.stringify(seven));
+  }
+  console.log('Hold’em hands match all 2,598,960 deals, and 60,000 sets of seven');
 }
 {
   // Gems: all 16,807 ways five stones can fall
@@ -302,6 +375,8 @@ show('Roulette', 36 / 37);
     ['sicbo', { bets: { small: 100, odd: 100, t10: 100, s6: 100 } }],
     ['dragontiger', { bets: { dragon: 400, tie: 100 } }],
     ['race', { race: 7, bets: { w2: 100, p5: 100, f13: 100, v04: 100 } }],
+    ['three', { plus: 50 }, () => ({ a: 'play' })],
+    ['holdem', {}, () => ({ a: 'call' })],
     ['balloon', { d: 'medium' }, (r, i) => (i < 3 ? { a: 'pump' } : { a: 'cash' })],
     ['crash', { auto: 2 }, () => ({ a: 'end', at: 1e9 })],
     ['crash', { auto: null }, () => ({ a: 'cash', at: 3000 })],
@@ -319,7 +394,9 @@ show('Roulette', 36 / 37);
     let tiny = 0;
     const cents = params.bets
       ? { ...params, bets: Object.fromEntries(Object.keys(params.bets).map(k => [k, 1])) }
-      : params;
+      : params.plus
+        ? {}
+        : params;
     for (let i = 0; i < 5e4; i++) {
       const r = play(game, cents, 1, Math.random, choose);
       tiny += r.pay / r.staked;

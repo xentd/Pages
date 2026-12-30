@@ -5,6 +5,7 @@
    Money is whole cents. Payouts are always rounded down, so tiny bets can't be rounded into a profit. */
 import * as E from './engine.js';
 import * as M from './more.js';
+import * as P from './poker.js';
 import * as V from './racing.js';
 import { Round as BlackjackRound } from './blackjack.js';
 import { SLOTS, spin } from './slots.js';
@@ -429,6 +430,76 @@ export const RULES = {
           round.end(payout(stake, E.POKER[best] || 0), best || 'No pair of jacks or better');
         },
         view: () => ({ hand, ...(hand2 && { hand2, best: E.pokerHand(hand2) }) }),
+      };
+    }),
+  },
+  three: {
+    /** `stake` is the ante and the Pair Plus bet together. `plus` is the part of it on Pair Plus. */
+    check: p => {
+      const plus = p?.plus == null || whole(p.plus, 0, MAX_STAKE) ? p?.plus || 0 : refuse('Enter a Pair Plus bet');
+      return plus ? { plus } : {};
+    },
+    extras: p => p.plus || 0,
+    begin: stepped((p, stake, rnd, round) => {
+      const deck = E.sample(rnd, 52, 6).map(E.deckCard);
+      const [hand, dealer] = [deck.slice(0, 3), deck.slice(3)];
+      const [mine, theirs] = [P.three(hand), P.three(dealer)];
+      const plus = p.plus || 0;
+      const ante = stake - plus;
+      const plusBack = plus && P.PLUS[P.threeName(mine)] ? plus * (1 + P.PLUS[P.threeName(mine)]) : 0;
+      return {
+        moves: () => ['play', 'fold'],
+        cost: m => (m?.a === 'play' ? ante : 0),
+        act(m) {
+          if (m?.a !== 'play' && m?.a !== 'fold') refuse('Play or fold');
+          const name = P.spoken(P.threeName(mine), hand);
+          if (m.a === 'fold') return round.end(plusBack, `Folded ${name.toLowerCase()}`);
+          const back = P.threeBack(ante, mine, theirs);
+          const how =
+            theirs < P.QUEEN ? 'dealer didn’t play' : mine > theirs ? 'won' : mine === theirs ? 'tied' : 'lost';
+          round.end(back + plusBack, `${name}, ${how}`);
+        },
+        view: over => ({
+          ante,
+          hand,
+          name: P.spoken(P.threeName(mine), hand),
+          ...(plus && { plus, plusBack }),
+          ...(over && { dealer, dealerName: P.spoken(P.threeName(theirs), dealer), plays: theirs >= P.QUEEN }),
+        }),
+      };
+    }),
+  },
+  holdem: {
+    check: () => ({}),
+    begin: stepped((p, ante, rnd, round) => {
+      const deck = E.sample(rnd, 52, 9).map(E.deckCard);
+      const [hand, dealer, board] = [deck.slice(0, 2), deck.slice(2, 4), deck.slice(4)];
+      return {
+        moves: () => ['call', 'fold'],
+        cost: m => (m?.a === 'call' ? 2 * ante : 0),
+        act(m) {
+          if (m?.a !== 'call' && m?.a !== 'fold') refuse('Call or fold');
+          if (m.a === 'fold') return round.end(0, 'Folded');
+          const [mine, theirs] = [P.best([...hand, ...board]), P.best([...dealer, ...board])];
+          const how =
+            theirs < P.FOURS ? 'dealer didn’t play' : mine > theirs ? 'won' : mine === theirs ? 'tied' : 'lost';
+          round.end(P.holdemBack(ante, mine, theirs), `${P.spoken(P.holdemName(mine), [...hand, ...board])}, ${how}`);
+        },
+        view: over => {
+          const shown = over ? board : board.slice(0, 3);
+          const theirs = P.best([...dealer, ...board]);
+          return {
+            ante,
+            hand,
+            board: shown,
+            name: P.spoken(P.holdemName(P.best([...hand, ...shown])), [...hand, ...shown]),
+            ...(over && {
+              dealer,
+              dealerName: P.spoken(P.holdemName(theirs), [...dealer, ...board]),
+              plays: theirs >= P.FOURS,
+            }),
+          };
+        },
       };
     }),
   },
