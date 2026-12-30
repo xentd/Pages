@@ -158,6 +158,7 @@ export default {
       if (!c.dead) paint();
     }
     paint();
+    T.dress([spot]);
     return {
       opts: [],
       lock() {},

@@ -1,6 +1,6 @@
 # Vanta Casino
 
-An online casino platform: twenty-nine original games including eight slots, betting on real football, live tables where everyone plays the same round with a dealer who moves and speaks, accounts, a wallet with double-entry books, a cashier and a vault, VIP ranks, safer-play controls and an operator's console. One Node server, one database file, nothing to install.
+An online casino platform: thirty-one original games including eight slots, betting on real football, live tables where everyone plays the same round with a dealer who moves and speaks, accounts, a wallet with double-entry books, a cashier and a vault, VIP ranks, safer-play controls and an operator's console. One Node server, one database file, nothing to install.
 
 **Vanta has no gambling licence, and real money is switched off.** Everything runs on test money. The database refuses to hold any other kind. [`docs/REAL-MONEY.md`](docs/REAL-MONEY.md) says what has to happen first.
 
@@ -26,7 +26,7 @@ The same files also work as a plain website, which is how GitHub Pages shows it.
 | --- | --- |
 | **Slots** | Thunderhall (lightning orbs that multiply every win), Wyrmhold (up to 117,649 ways), Tomb of Khepri (one symbol fills the free spins), Fox Storm (clusters on a board that heats up), Iron Rush (hold and collect), Midnight Vault, Abyss and Ember Sevens. Seven sell their feature, with its return shown before you buy |
 | **Live tables** | Roulette and baccarat in shared rounds against the clock, each at two speeds, called by four virtual dealers on film. A fifth, Nadia, has a blackjack table that waits for you. The lobby shows every table's clock and last results |
-| **Games** | Heist, Dice, Mines, Crash, Plinko, Tower, Blackjack, Wheel, Limbo, Roulette, Coinflip, Keno, Poker, HiLo, Baccarat, Gems, Cases, Balloon, Sic Bo, Dragon Tiger and Night Race (a computer-drawn race between invented cars), plus seven tables with their own limits. Blackjack takes two side bets, Perfect Pairs and 21+3 |
+| **Games** | Heist, Dice, Mines, Crash, Plinko, Tower, Blackjack, Wheel, Limbo, Roulette, Coinflip, Keno, Video Poker, Three Card Poker, Casino Hold’em, HiLo, Baccarat, Gems, Cases, Balloon, Sic Bo, Dragon Tiger and Night Race (a computer-drawn race between invented cars), plus seven tables with their own limits. Blackjack takes two side bets, Perfect Pairs and 21+3 |
 | **Football** | Real matches from the Premier League and the top three German leagues, with scores and tables, settled on their real final scores: result, total goals and both teams to score, as singles or accumulators. The prices are Vanta's own, worked out from real results this season and last |
 | **Wallet** | Eight coins on their usual networks, addresses with QR codes, counted confirmations, withdrawals, swaps, a vault and a downloadable statement. All test money |
 | **Account** | Results, every transaction, every bet, sessions, devices, two-step sign-in |

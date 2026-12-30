@@ -9,7 +9,7 @@ const SHORT = {
 };
 export default {
   id: 'poker',
-  name: 'Poker',
+  name: 'Video Poker',
   edge: '0.46%',
   rtp: '99.5%',
   glow: '#5b2be0',
@@ -34,6 +34,7 @@ export default {
     const T = scenes.table(S, sfx, {
       felt: '#38299a',
       shoe: [4.2, 0.5, -2],
+      ring: { cz: -6.2, r: 8.0 },
     });
     const rows = Object.fromEntries(
       Object.entries(POKER).map(([k, v]) => [
@@ -167,6 +168,7 @@ export default {
       marks(true);
       label();
     }
+    T.dress([0, 1, 2, 3, 4].map(i => at(i)));
     c.main('Bet');
     return {
       opts: [],

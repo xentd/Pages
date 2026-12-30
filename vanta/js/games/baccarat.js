@@ -72,6 +72,7 @@ export default {
         x,
         -0.05,
       );
+    T.dress(X.flatMap(x => [0, 1].map(j => scenes.fan(j, 2, x, -0.05))));
     return {
       opts: s.opts,
       lock: s.lock,

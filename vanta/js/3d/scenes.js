@@ -1633,11 +1633,11 @@ export function table(S, sfx, o = {}) {
   );
   pool.renderOrder = 1;
   /** Lettering printed on the cloth. The table itself is crossed by the house's cut of light. */
-  const print = (w, h, draw, x = 0, z = 0) => {
+  const print = (w, h, draw, x = 0, z = 0, px = 1400) => {
     const m = mesh(
       new T.PlaneGeometry(w, h),
       new T.MeshStandardMaterial({
-        map: tex(1400, Math.round((1400 * h) / w), draw),
+        map: tex(px, Math.round((px * h) / w), draw),
         transparent: true,
         roughness: 0.8,
         polygonOffset: true,
@@ -1811,6 +1811,28 @@ export function table(S, sfx, o = {}) {
         k.scale.setScalar(mix(s0, to.s || 1, t));
         k.rotation.y = mix(r0, to.r || 0, t);
       });
+    },
+    /** Lays face-down cards out before the first round. They're blank inside: no round exists yet, so there's nothing to see. */
+    dress(places) {
+      if (live.size) return;
+      for (const to of places) {
+        const k = M.card(null);
+        k.down = true;
+        k.home = to;
+        k.scale.setScalar(to.s || 1);
+        k.position.set(to.x, to.y, to.z);
+        k.rotation.set(0, to.r || 0, Math.PI);
+        live.add(k);
+        S.add(k);
+      }
+    },
+    /** Stacks of chips that are only there to dress the table. */
+    piles(list) {
+      for (const [x, z, n] of list) {
+        const g = M.stack(n);
+        g.position.set(x, 0, z);
+        S.add(g);
+      }
     },
     /** Sweeps every card off to the side. */
     async sweep(ms = 300) {
