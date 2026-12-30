@@ -19,6 +19,7 @@ import balloon from './balloon.js';
 import sicbo from './sicbo.js';
 import race from './race.js';
 import dragontiger from './dragontiger.js';
+import { holdem, threecard } from './versus.js';
 import { abyss, fox, rush, sevens, storm, tomb, vault, wyrm } from './slots.js';
 export const GAMES = [
   storm,
@@ -29,6 +30,8 @@ export const GAMES = [
   vault,
   abyss,
   sevens,
+  holdem,
+  threecard,
   balloon,
   heist,
   dice,
@@ -53,6 +56,8 @@ export const GAMES = [
 ];
 /** Each game's category, its line in the lobby and the colour that lights it. Last, where it differs, the dark its cover fades into. */
 const ABOUT = {
+  three: ['cards', 'Three cards each, play or fold', '#b01c3c', '#42150f'],
+  holdem: ['cards', 'Two cards, five to share, beat the dealer', '#2f4fd6', '#0f2242'],
   race: ['quick', 'Eight cars, one night circuit', '#d3152f', '#0f2242'],
   storm: ['slots', 'Lightning orbs multiply every win, up to 500×.', '#3a1f7a'],
   tomb: ['slots', 'One symbol takes over the free spins.', '#a8641a'],
@@ -86,8 +91,7 @@ const ABOUT = {
 GAMES.forEach(g => {
   [g.cat, g.line, g.glow, g.cover = g.glow] = ABOUT[g.id];
 });
-for (const id of ['gems', 'cases', 'balloon', 'sicbo', 'dragontiger', 'race'])
-  GAMES.find(g => g.id === id).fresh = true;
+for (const id of ['three', 'holdem', 'race']) GAMES.find(g => g.id === id).fresh = true;
 /** The lobby's categories: [key, icon, name]. */
 export const CATS = [
   ['lobby', 'home', 'All games'],

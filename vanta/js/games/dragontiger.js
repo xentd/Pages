@@ -87,6 +87,7 @@ export default {
         Z,
       ),
     );
+    T.dress(X.map(x => scenes.fan(0, 1, x, Z)));
     return {
       opts: s.opts,
       lock: s.lock,

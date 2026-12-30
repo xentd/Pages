@@ -398,6 +398,7 @@ export default {
       tags();
       buttons();
     }
+    T.dress([...[0, 1].map(i => scenes.fan(i, 2, 0, DZ)), ...[0, 1].map(i => scenes.fan(i, 2, 0, PZ))]);
     c.main('Bet');
     const sideIn = Object.fromEntries(
       Object.keys(SIDES).map(k => [
