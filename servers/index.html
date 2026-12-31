@@ -183,7 +183,7 @@ let soon;const later=()=>{clearTimeout(soon);soon=setTimeout(()=>draw(true),250)
 window.xPing=(hp,ms)=>{ping[hp]=ms;later()};
 window.xApp=o=>{now=o.now||"";mine=o.nums||{};$("mode").value=o.mode||0;$("skill").value=o.skill||0;later()};
 for(const [i,m] of MODES.entries())$("mode").append(new Option(m,i));
-$("skill").append(new Option("Bots: auto",0));for(let i=1;i<=10;i++)$("skill").append(new Option("Bots: level "+i,i));
+$("skill").append(new Option("Bots: match me",0));for(let i=1;i<=10;i++)$("skill").append(new Option(i+", "+["beginner","easy","easy","medium","medium","hard","hard","pro","pro","insane"][i-1],i));$("skill").onchange=()=>tell("skill "+$("skill").value);
 $("tplay").onclick=()=>{tell("train "+$("mode").value+" "+$("skill").value);toast("Joining training…")};
 $("back").onclick=()=>tell("close");$("again").onclick=()=>{ping={};refresh()};
 $("fav").onclick=()=>{onlySaved=!onlySaved;$("fav").setAttribute("aria-pressed",onlySaved);draw(true)};
