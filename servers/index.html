@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#140408">
+<link rel="icon" href="data:,">
 <title>XENTED servers</title>
 <meta name="description" content="Live slither.io servers, how full each one is, and one tap to join from the XENTED app.">
 <style>
@@ -98,17 +99,19 @@ footer a{color:var(--bone)}
   </section>
   <ul id="list"></ul>
   <p class="more" id="more"></p>
-  <footer>Server list and how full each one is come live from slither.io. Fullness is an estimate. Server numbers were first taken from <a id="ntl" href="https://ntl-slither.com/ss/" rel="noopener">NTL’s status page</a>, which also shows live leaderboards. Fan-made, not affiliated with slither.io.</footer>
+  <footer>The server list comes from slither.io. Fullness is an estimate. Server numbers were first taken from <a id="ntl" href="https://ntl-slither.com/ss/" rel="noopener">NTL’s status page</a>, which also shows live leaderboards. Fan-made, not affiliated with slither.io.</footer>
  </main>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 <script>
 "use strict";
-const $=i=>document.getElementById(i), LIST="https://slither.io/i49526.txt";
+const $=i=>document.getElementById(i), OPEN="https://slither.io/i33628.txt";
 // the game's own location groups
 const GROUP={2:["Germany","eu"],3:["Canada","na"],4:["India","as"],6:["Singapore","as"],7:["Brazil","sa"],8:["United States","na"],9:["Australia","oc"],10:["United States","na"],11:["France","eu"],12:["France","eu"],13:["Spain","eu"],16:["Taiwan","as"],17:["Bulgaria","eu"],18:["UAE","me"],20:["Japan","as"],22:["United States","na"],25:["Canada","na"],26:["Poland","eu"],27:["United Kingdom","eu"],28:["South Africa","me"],30:["United States","na"],31:["Finland","eu"],32:["Turkey","eu"],33:["Azerbaijan","as"]};
 const REGION=[["all","All"],["eu","Europe"],["na","N. America"],["sa","S. America"],["as","Asia"],["me","Africa, Gulf"],["oc","Oceania"],["cu","Battledomes"]];
 const NUM={"102.218.213.17:444":7376,"217.138.162.194:444":9670,"94.20.222.150:444":4490,"148.113.20.151:443":6029,"148.113.20.151:444":8828,"181.41.140.146:444":8848,"181.41.140.170:443":8979,"181.41.140.170:444":4571,"181.41.140.178:443":7031,"181.41.140.178:444":8127,"15.235.216.115:444":5315,"15.235.218.24:443":7460,"15.235.218.24:444":2220,"103.4.29.17:444":7380,"185.199.38.101:444":3586,"162.19.235.91:444":8902,"57.129.37.42:444":4263,"107.155.103.54:444":2260,"95.216.38.155:444":3215,"135.125.74.228:443":8678,"135.125.74.228:444":4369,"135.125.74.229:444":9668,"92.222.100.202:444":7806,"198.244.231.35:444":6622,"57.128.202.109:444":5574,"57.128.202.110:444":7707,"213.159.5.171:443":2207,"213.159.5.171:444":7490,"107.155.76.138:444":7771,"107.155.98.194:443":2497,"107.155.98.194:444":3619,"107.155.83.170:444":8070,"15.204.212.200:444":7870,"15.204.212.200:475":4863,"15.204.213.229:443":8335,"15.204.213.229:444":2740,"192.211.52.146:443":9437,"192.211.52.146:444":5724,"192.211.52.146:475":7477,"23.227.195.74:444":4164,"23.29.125.178:443":9259,"23.29.125.178:444":8400,"66.165.238.34:443":3281,"66.165.238.34:444":4371,"66.165.238.34:475":8344,"51.161.209.120:443":6698,"51.161.209.120:444":7531,"45.158.39.114:444":5196,"45.158.39.122:444":5671,"45.158.39.98:444":9119,"45.158.39.98:475":6564};
+// every official machine and its location group, as of 31 December 2026: used until, and wherever, the live list has nothing
+const HOSTS={2:"57.129.37.42 57.129.37.44 162.19.235.91",3:"107.155.98.194",4:"148.113.20.151",6:"15.235.218.24 15.235.216.115 15.235.216.150",7:"45.158.39.114 45.158.39.98 45.158.39.122",8:"192.211.52.146",9:"51.161.209.120 51.161.208.162",10:"23.29.125.178 107.155.83.170 23.227.195.74",11:"135.125.74.228 135.125.74.229 135.125.74.230",12:"92.222.100.203 92.222.100.202 57.128.20.155",13:"107.155.103.54",16:"103.4.29.17",17:"185.199.38.101",18:"217.138.162.194",20:"181.41.140.178 181.41.140.170 181.41.140.146",22:"66.165.238.34",25:"107.155.76.138",26:"57.128.202.109 57.128.202.111 57.128.202.110",27:"198.244.231.35 198.244.228.230",28:"102.218.213.17",30:"15.204.212.200 15.204.213.229",31:"95.216.38.155 95.216.39.141 95.216.39.140",32:"213.159.5.171",33:"94.20.222.150"};
 // Fan servers that answer the 2.0.2 app the same way the EU Battledome does. raw = connect to this exact port.
 const CUSTOM=[["EU Battledome","51.91.19.175",444,"France"],["Singapore Battledome","206.206.76.190",444,"Singapore"],["Super Battledome","206.221.176.241",444,"United States"],["EU Battle Royale","51.91.19.175",460,"France"],["US Battle Royale","206.221.176.241",443,"United States"]].map(([name,ip,port,place])=>({id:ip+":"+port,ip,port,raw:port,name,place,r:"cu",full:null,num:0}));
 const WEBONLY=new Set(["148.113.20.151:443","148.113.20.151:475"]);   // never answered the 2.0.2 app's kind of connection
@@ -121,19 +124,27 @@ function decode(t){                       // slither.io's list: letters shifted 
   if(b.length<110||b.length%11||b.some(x=>!(x>=0&&x<256)))throw Error("list");
   const out=[];for(let i=0;i<b.length;i+=11)out.push({ip:b.slice(i,i+4).join("."),port:b[i+4]<<16|b[i+5]<<8|b[i+6],free:b[i+7]<<16|b[i+8]<<8|b[i+9],g:b[i+10]});
   return out}
-function build(rows){
-  const at=new Map(),host=new Map();for(const s of rows){at.set(s.ip+":"+s.port,s);host.set(s.ip,s.g)}
-  // a server that is completely full drops out of slither.io's list; show it as full while its machine is still listed
-  for(const id in NUM){const [ip,p]=id.split(":");if(!at.has(id)&&host.has(ip))at.set(id,{ip,port:+p,free:0,g:host.get(ip)})}
-  const off=[...at].filter(([id])=>!WEBONLY.has(id)).map(([id,s])=>{const [place,r]=GROUP[s.g]||["Unknown place","xx"];return{id,ip:s.ip,port:s.port,raw:s.port+10,name:"",place,r,num:NUM[id]||0,full:Math.max(0,Math.min(1,1-s.free/294))}});
+function build(rows,whole){                // whole = the full list, which only the app may read; websites get a shorter one
+  const at=new Map(),host=new Map();
+  if(!whole)for(const g in HOSTS)for(const ip of HOSTS[g].split(" "))for(const port of [443,444,475])at.set(ip+":"+port,{ip,port,free:null,g:+g});
+  for(const s of rows){at.set(s.ip+":"+s.port,s);host.set(s.ip,s.g)}
+  // a server that is completely full drops out of the full list; show it as full while its machine is still listed
+  if(whole)for(const id in NUM){const [ip,p]=id.split(":");if(!at.has(id)&&host.has(ip))at.set(id,{ip,port:+p,free:0,g:host.get(ip)})}
+  const off=[...at].filter(([id])=>!WEBONLY.has(id)).map(([id,s])=>{const [place,r]=GROUP[s.g]||["Unknown place","xx"];return{id,ip:s.ip,port:s.port,raw:s.port+10,name:"",place,r,num:NUM[id]||0,full:s.free==null?null:Math.max(0,Math.min(1,1-s.free/294))}});
   S=[...CUSTOM,...off]}
+let given;window.xList=t=>{if(given)given(t)};
+const fromApp=()=>new Promise((ok,no)=>{given=ok;setTimeout(()=>no(Error("slow")),7000);tell("list")});
+async function fromWeb(){const c=new AbortController(),t=setTimeout(()=>c.abort(),8000);try{const r=await fetch(OPEN,{signal:c.signal});if(!r.ok)throw Error(r.status);return await r.text()}finally{clearTimeout(t)}}
 async function refresh(){
-  if(busy)return;busy=true;$("again").disabled=true;
-  try{const c=new AbortController(),t=setTimeout(()=>c.abort(),9000);let r;try{r=await fetch(LIST+"?"+Math.floor(Date.now()/6e4),{signal:c.signal});if(!r.ok)throw Error(r.status);build(decode(await r.text()))}finally{clearTimeout(t)}got=Date.now();ask()}
-  catch(e){$("state").className="state bad";$("state").textContent=got?"Couldn’t refresh. Showing the list from "+ago()+".":"Couldn’t load the official servers. Check your connection, then tap Refresh.";draw(true);busy=false;$("again").disabled=false;return}
-  busy=false;$("again").disabled=false;draw()}
+  if(busy)return;busy=true;$("again").disabled=true;let ok=false;
+  if(inApp)try{build(decode(await fromApp()),true);ok=true}catch{}
+  if(!ok)try{build(decode(await fromWeb()),false);ok=true}catch{}
+  busy=false;$("again").disabled=false;
+  if(ok){got=Date.now();$("state").className="state"}
+  else{if(S.length===CUSTOM.length)build([],false);$("state").className="state bad";$("state").textContent=got?"Couldn’t refresh. Showing the list from "+ago()+".":"No live list right now, so fullness is missing. You can still pick a server."}
+  ask();draw(!ok)}
 const ago=()=>{const s=Math.round((Date.now()-got)/1e3);return s<5?"just now":s<90?s+" seconds ago":Math.round(s/60)+" minutes ago"};
-const isEmpty=s=>s.r!=="cu"&&s.full<.06&&!saved.has(s.id)&&s.id!==nowId();
+const isEmpty=s=>s.r!=="cu"&&(s.full==null?!num(s):s.full<.06)&&!saved.has(s.id)&&s.id!==nowId();
 const nowId=()=>{const s=S.find(s=>s.ip+":"+s.raw===now);return s?s.id:""};
 const num=s=>mine[s.ip+":"+s.raw]||s.num;
 function ask(){if(!inApp)return;const ips=[...new Set(S.map(s=>s.r==="cu"?s.ip+":"+s.raw:s.ip+":81"))].filter(x=>!(x in ping));for(let i=0;i<ips.length;i+=20)tell("ping "+ips.slice(i,i+20).join(" "))}
@@ -163,9 +174,9 @@ function draw(quiet){
   $("regions").replaceChildren(...REGION.map(([k,n])=>{const b=el("button","",n);b.append(el("i","",S.filter(s=>(k==="all"||s.r===k)&&(empty||!isEmpty(s))).length||""));b.setAttribute("aria-pressed",k===region);b.onclick=()=>{region=k;keep("xs.region",k);draw(true);scrollTo(0,0)};return b}));
   const m=$("more");m.replaceChildren();
   if(!a.length)m.append(el("span","",onlySaved?"No saved servers here yet. Tap a star to save one. ":got?"No servers match. ":""));
-  if(hid||empty){const b=el("button","",empty?"Hide empty servers":`Show ${hid} almost empty servers`);b.onclick=()=>{empty=!empty;draw(true)};m.append(b)}
+  if(hid||empty){const b=el("button","",empty?"Hide empty servers":`Show ${hid} ${inApp?"almost empty":"quiet or unknown"} servers`);b.onclick=()=>{empty=!empty;draw(true)};m.append(b)}
   if(!quiet)stamp()}
-function stamp(){if(!got||$("state").classList.contains("bad")&&!arguments.length&&Date.now()-got>3e3)return;$("state").className="state";$("state").textContent=S.length-CUSTOM.length+" official servers, updated "+ago()+"."}
+function stamp(){if(!got||$("state").classList.contains("bad"))return;const o=S.filter(s=>s.r!=="cu"),l=o.filter(s=>s.full!=null).length;$("state").textContent=o.length+" official servers"+(l<o.length?", "+l+" with live fullness":"")+", updated "+ago()+"."}
 // ---- called by the app ----
 const MODES=["Dome","Arena","1v1 duel","Swarm","Coil escape","Free farm","Movement lab"];
 let soon;const later=()=>{clearTimeout(soon);soon=setTimeout(()=>draw(true),250)};
