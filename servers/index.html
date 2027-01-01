@@ -188,7 +188,7 @@ function stepper(id,names,changed){let v=0;const box=$(id),a=el("button","","−
 const MODES=["Dome","Arena","1v1 duel","Swarm","Coil escape","Free farm","Movement lab"];
 let soon;const later=()=>{clearTimeout(soon);soon=setTimeout(()=>draw(true),250)};
 window.xPing=(hp,ms)=>{ping[hp]=ms;later()};
-window.xApp=o=>{now=o.now||"";mine=o.nums||{};mode.value=o.mode;skill.value=o.skill;later()};
+window.xApp=o=>{now=o.now||"";mine=o.nums||{};if(o.modes>7&&!MODES[7])MODES.push("Battle Dome");mode.value=o.mode;skill.value=o.skill;later()};
 const mode=stepper("mode",MODES,()=>{}),skill=stepper("skill",["Bots: match me",...["beginner","easy","easy","medium","medium","hard","hard","pro","pro","insane"].map((w,i)=>`Bots ${i+1}, ${w}`)],v=>tell("skill "+v));
 $("tplay").onclick=()=>{tell("train "+mode.value+" "+skill.value);toast("Joining training…")};
 $("back").onclick=()=>tell("close");$("again").onclick=()=>{ping={};refresh()};
